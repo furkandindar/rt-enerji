@@ -151,12 +151,15 @@ export function ApprovalDetailView({
   // İçerik kısıtlı süreç (İşe Giriş / İşten Çıkış Onay): görüntüleyen içeriği göremiyorsa
   // PDF/önizleme yok, içerik yerine bilgi notu (API redaksiyonu: lib/workflow/content-access.ts)
   const contentHidden = !!selectedApproval.request.content_hidden;
+  // İK Onay formu kısmi görünüm: ücret alanları gizli; PDF ücret içerdiği için kapalı
+  const salaryHidden = !!selectedApproval.request.salary_hidden;
   const pdfButtonsVisible =
     !contentHidden &&
+    !salaryHidden &&
     (["APPROVED", "AWAITING_COMPLETION", "COMPLETED"].includes(requestStatus) ||
       (requestStatus === "REJECTED" && !!selectedApproval.request.pdf_path));
   const livePreviewVisible =
-    !contentHidden && !isStampApproval && ["PENDING", "AWAITING_COMPLETION"].includes(requestStatus);
+    !contentHidden && !salaryHidden && !isStampApproval && ["PENDING", "AWAITING_COMPLETION"].includes(requestStatus);
 
   const isDecided = selectedApproval.status !== "PENDING";
 
@@ -392,7 +395,7 @@ export function ApprovalDetailView({
           if (!onboardingApproval) return null;
           return (
             <>
-              <OnboardingApprovalSummary data={onboardingApproval} />
+              <OnboardingApprovalSummary data={onboardingApproval} salaryHidden={salaryHidden} />
               <AttachmentList attachments={previousStepAttachments} />
             </>
           );
@@ -402,7 +405,7 @@ export function ApprovalDetailView({
           if (!separationApproval) return null;
           return (
             <>
-              <SeparationApprovalSummary data={separationApproval} />
+              <SeparationApprovalSummary data={separationApproval} salaryHidden={salaryHidden} />
               <AttachmentList attachments={previousStepAttachments} />
             </>
           );

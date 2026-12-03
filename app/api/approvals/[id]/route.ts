@@ -16,7 +16,7 @@ import { stampPDF, type StampPositionOverrides } from "@/lib/pdf/stamp-pdf";
 import { createServiceRoleClient } from "@/lib/supabase/server";
 import { StampPosition } from "@/lib/workflow/types";
 import { getApprovalDetailSelect, getTypeJoinKey } from "@/lib/my-requests/server-selects";
-import { getRequestContentAccess, redactRequestContent } from "@/lib/workflow/content-access";
+import { getRequestContentAccess, applyRestrictedContentView } from "@/lib/workflow/content-access";
 import { isValidYkbSignedPdfPath } from "@/lib/storage/ykb-signed-pdf-path";
 import {
   resolveActingRights,
@@ -134,13 +134,19 @@ export async function GET(
     }
 
     // İçerik kısıtlı süreç (İşe Giriş / İşten Çıkış Onay): tam veri service role ile
-    // okunduğu için içeriği burada süz — onay zinciri ve admin yalnız başlığı ve
-    // kendi adımını görür (lib/workflow/content-access.ts).
+    // okunduğu için içeriği burada süz — onay zinciri ve admin formun ücret dışı
+    // alanlarını görür; ücret, ekler ve PDF yalnız İK + Genel Müdür'e
+    // (lib/workflow/content-access.ts, lib/hr-approval/salary-visibility.ts).
     const approvalRequestId = (approval as { request_id?: string }).request_id;
     if (reqInApproval && approvalRequestId) {
       const contentAccess = await getRequestContentAccess(supabase, approvalRequestId);
       if (!contentAccess.canView) {
-        redactRequestContent(reqInApproval as Record<string, unknown>, getTypeJoinKey(workflowCode));
+        await applyRestrictedContentView(
+          reqInApproval as Record<string, unknown>,
+          approvalRequestId,
+          workflowCode,
+          getTypeJoinKey(workflowCode)
+        );
       }
     }
 

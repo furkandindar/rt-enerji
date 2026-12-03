@@ -8,7 +8,28 @@ Takip formlarıyla (`EMPLOYEE_ONBOARDING` / `EMPLOYEE_SEPARATION`, bkz. [onboard
 
 ---
 
-## 1. Görünürlük — içerik kısıtlı süreç (2026-11-20)
+## 1. Görünürlük — ücret bilgisi kısıtlı (2026-12-03; önce 2026-11-20 içerik kısıtı)
+
+**Güncel kural (şirket talebi, 2026-12-03, acil):** ücret bilgisini yalnız İnsan Kaynakları ve Genel Müdür (Bekir Bey) görür; formun **diğer kısımlarını onay zincirindekiler görür**. Ücret alanları ekranda "Gizli" yazar, form düzeni aynı kalır. Ek dosyalar (CV / ücret skalası, istifa dilekçesi / hesap tablosu) ve PDF ücret içerdiği için yalnız İK + Genel Müdür'e açıktır. Aday / çalışan adı Bekleyen Onaylar ve Onay Geçmişi listelerinde zincire de görünür.
+
+| Kim? | Talebi görür / adımını işler | Ücret dışı alanlar | Ücret alanları, ekler, PDF |
+|---|---|---|---|
+| Talep sahibi (İK) | ✔ | ✔ | ✔ |
+| İnsan Kaynakları birimi (`workflow_initiators`) | ✔ | ✔ | ✔ |
+| Genel Müdür pozisyonu (`workflow_content_viewers`) | ✔ | ✔ | ✔ |
+| Diğer onaycılar (Asistan, Hukuk Müşaviri) | ✔ | ✔ | ✘ — "Gizli" |
+| `requests.view_all` (Admin) | ✔ | ✔ | ✘ |
+
+- **Gizli alanlar.** İşe Giriş Onay: adayın son ücreti, ayrılan personelin son ücreti, ücret skala aralığı, önerilen net ücret, uygun görülen ücret. İşten Çıkış Onay: son maaş, hak ediş satırlarının TL karşılıkları, kesintiler, toplam.
+- **Görünür alanlar.** Görünür alanlar bir **izin listesidir** (`lib/hr-approval/salary-visibility.ts`). Tabloya eklenen yeni kolon, listeye bilinçli olarak eklenene kadar zincire gizli kalır. Hak ediş satırlarının süresi (Gün/Ay/Yıl) görünür.
+- **Mekanizma.** Detay tabloları RLS'te yine yalnız tam yetkililere açıktır; zincir tabloyu doğrudan okuyamaz.
+  - Onay detayı (`GET /api/approvals/[id]`) ve talep detayı (`GET /api/my-requests/[id]`) satırı service role ile okur ve izin listesiyle süzer: `applyRestrictedContentView`, yanıtta `salary_hidden: true`. Böylece ücret değerleri tarayıcıya hiç gitmez.
+  - Liste adları `lib/hr-approval/list-names.ts` ile tamamlanır.
+  - Kod değişikliğidir; SQL yoktur.
+
+Aşağıdaki bölüm 2026-11-20 kuralının (tüm içerik gizli) mekanizmasıdır; "içerik" yetkisi (ücret + ekler + PDF) aynı mekanizmayla belirlenmeye devam eder.
+
+### 2026-11-20 — içerik kısıtlı süreç
 
 Şirket kararı (2026-11-20, acil revize): formun **içeriğini** yalnız İnsan Kaynakları ekibi ve Genel Müdür (Bekir Bey) görür. Onay zincirindeki diğer kişiler (Asistan, Hukuk Müşaviri) ve admin kullanıcılar **talebi ve kendi onay adımını** görür, onaylar; içeriği (form alanları, ekler, PDF, anlık önizleme) göremez. Admin rolü içerik yetkisi vermez — Bekir Bey Genel Müdür pozisyonu sayesinde görür.
 

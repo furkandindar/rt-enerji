@@ -147,6 +147,8 @@ export interface PendingApproval {
     pdf_path?: string | null;
     /** İçerik kısıtlı süreçte görüntüleyen içeriği göremiyor (API redaksiyonu) */
     content_hidden?: boolean;
+    /** İK Onay formu: görüntüleyen ücret dışı alanları görüyor; ücret, ekler ve PDF gizli */
+    salary_hidden?: boolean;
     workflow_definition: {
       code?: string;
       name: string;

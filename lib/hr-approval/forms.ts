@@ -1,7 +1,9 @@
 // İşe Giriş / İşten Çıkış ONAY formları — client + server ortak tipler ve doğrulama.
 //
 // İki süreç de kısıtlı (is_restricted) ve maaş içerir: talebi talep sahibi, onay zinciri,
-// İK departmanı (workflow_initiators) ve Admin (requests.view_all) görür; diğer kısıtlı İK süreçleriyle aynı kural.
+// İK departmanı (workflow_initiators) ve Admin (requests.view_all) görür. Ücret alanları,
+// ekler ve PDF yalnız İK + Genel Müdür'e açıktır; zincir ve admin ücret dışı alanları görür
+// (lib/hr-approval/salary-visibility.ts, 2026-12-03).
 // Formun tamamını İK doldurur; onaycılar yalnız paraflar (SIGN_ONLY). Takip formlarıyla
 // (EMPLOYEE_ONBOARDING / EMPLOYEE_SEPARATION) bağı yoktur.
 

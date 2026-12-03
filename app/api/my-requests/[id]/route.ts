@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
 import { getRequestDetailSelect, getTypeJoinKey } from "@/lib/my-requests/server-selects";
-import { getRequestContentAccess, redactRequestContent } from "@/lib/workflow/content-access";
+import { getRequestContentAccess, applyRestrictedContentView } from "@/lib/workflow/content-access";
 
 // Postgres "canceling statement due to statement timeout"
 const PG_STATEMENT_TIMEOUT = "57014";
@@ -107,7 +107,13 @@ export async function GET(
     // göstersin ve PDF düğmelerini gizlesin diye işaretle (lib/workflow/content-access.ts).
     const contentAccess = await getRequestContentAccess(supabase, requestId);
     if (!contentAccess.canView) {
-      redactRequestContent(request as unknown as Record<string, unknown>, getTypeJoinKey(workflowCode));
+      // İK Onay formları: onay zinciri/admin ücret dışı alanları görür; ekler + PDF kapalı.
+      await applyRestrictedContentView(
+        request as unknown as Record<string, unknown>,
+        requestId,
+        workflowCode,
+        getTypeJoinKey(workflowCode)
+      );
     }
 
     return NextResponse.json(request);

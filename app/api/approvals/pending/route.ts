@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
 import { APPROVAL_LIST_SELECT } from "@/lib/approvals/server-selects";
+import { fillHrApprovalListNames } from "@/lib/hr-approval/list-names";
 
 const ALLOWED_PAGE_SIZES = [10, 25, 50, 100] as const;
 const DEFAULT_PAGE_SIZE = 10;
@@ -102,6 +103,8 @@ export async function GET(request: NextRequest) {
       console.error("Error fetching pending approvals:", itemsError);
       return NextResponse.json({ error: "Failed to fetch pending approvals" }, { status: 500 });
     }
+    // İK Onay formları: aday/çalışan adı (ücret dışı) onay zincirine de gösterilir.
+    await fillHrApprovalListNames(items ?? []);
 
     // .in() sıra korumaz → step 1'in sırasını geri kur, queued_at'i ekle.
     const queuedAtById = new Map(

@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
 import { APPROVAL_LIST_SELECT } from "@/lib/approvals/server-selects";
+import { fillHrApprovalListNames } from "@/lib/hr-approval/list-names";
 import { MY_REQUESTS_LIST_SELECT } from "@/lib/my-requests/server-selects";
 import type { PendingApproval } from "@/lib/approvals/types";
 import type {
@@ -99,6 +100,8 @@ export async function GET() {
         console.error("[dashboard/workflow-summary] pending items error:", itemsError);
         return NextResponse.json({ error: "Failed to fetch dashboard summary" }, { status: 500 });
       }
+      // İK Onay formları: aday/çalışan adı (ücret dışı) onay zincirine de gösterilir.
+      await fillHrApprovalListNames(items ?? []);
 
       // .in() sıra korumaz → view sırasını geri kur, queued_at'i ekle.
       const queuedAtById = new Map(

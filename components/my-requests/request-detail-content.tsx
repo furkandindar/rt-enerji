@@ -207,6 +207,8 @@ export interface Request {
   requester_employee_id?: string | null;
   /** İçerik kısıtlı süreçte görüntüleyen içeriği göremiyor (API redaksiyonu) */
   content_hidden?: boolean;
+  /** İK Onay formu: görüntüleyen ücret dışı alanları görüyor; ücret, ekler ve PDF gizli */
+  salary_hidden?: boolean;
   workflow_definition: WorkflowDefinition;
   leave_request?: LeaveRequestData;
   salary_advance_request?: SalaryAdvanceRequest;
@@ -466,9 +468,12 @@ export function RequestDetailContent({
   // Aksiyon butonlarının görünürlük koşulları (header sağ tarafa taşındı).
   // İçerik kısıtlı süreç: içeriği göremeyen görüntüleyende PDF/önizleme yok
   const contentHidden = !!selectedRequest?.content_hidden;
+  // İK Onay formu kısmi görünüm: ücret alanları gizli; PDF ücret içerdiği için kapalı
+  const salaryHidden = !!selectedRequest?.salary_hidden;
   const pdfButtonsVisible =
     !!selectedRequest &&
     !contentHidden &&
+    !salaryHidden &&
     (selectedRequest.status === "APPROVED" ||
       selectedRequest.status === "AWAITING_COMPLETION" ||
       selectedRequest.status === "COMPLETED" ||
@@ -477,6 +482,7 @@ export function RequestDetailContent({
   const livePreviewVisible =
     !!selectedRequest &&
     !contentHidden &&
+    !salaryHidden &&
     !selectedRequest.stamp_request &&
     (selectedRequest.status === "PENDING" ||
       selectedRequest.status === "AWAITING_COMPLETION");
@@ -1522,15 +1528,19 @@ export function RequestDetailContent({
             );
           })()}
 
-          {/* İK Onay formları (içerik kısıtlı: yalnız İK + Genel Müdür) */}
+          {/* İK Onay formları (ücret, ekler, PDF yalnız İK + Genel Müdür; zincir ücret dışı alanları görür) */}
           {contentHidden && <RestrictedContentNotice />}
           {(() => {
             const onboardingApproval = pickOne(selectedRequest.onboarding_approval_request);
-            return onboardingApproval ? <OnboardingApprovalSummary data={onboardingApproval} /> : null;
+            return onboardingApproval ? (
+              <OnboardingApprovalSummary data={onboardingApproval} salaryHidden={salaryHidden} />
+            ) : null;
           })()}
           {(() => {
             const separationApproval = pickOne(selectedRequest.separation_approval_request);
-            return separationApproval ? <SeparationApprovalSummary data={separationApproval} /> : null;
+            return separationApproval ? (
+              <SeparationApprovalSummary data={separationApproval} salaryHidden={salaryHidden} />
+            ) : null;
           })()}
 
           {/* Ek Dosyalar - tüm talep tipleri için */}
