@@ -17,6 +17,7 @@ import { createServiceRoleClient } from "@/lib/supabase/server";
 import { StampPosition } from "@/lib/workflow/types";
 import { getApprovalDetailSelect, getTypeJoinKey } from "@/lib/my-requests/server-selects";
 import { getRequestContentAccess, applyRestrictedContentView } from "@/lib/workflow/content-access";
+import { attachLeaveCompensation } from "@/lib/leave/compensation";
 import { isValidYkbSignedPdfPath } from "@/lib/storage/ykb-signed-pdf-path";
 import {
   resolveActingRights,
@@ -148,6 +149,13 @@ export async function GET(
           getTypeJoinKey(workflowCode)
         );
       }
+      // Yıllık İzin ücreti (REBV-48): yalnız talep sahibi + İK + Genel Müdür'e eklenir
+      await attachLeaveCompensation(
+        supabase,
+        reqInApproval as Record<string, unknown>,
+        approvalRequestId,
+        workflowCode
+      );
     }
 
     // Vekalet (B2): görüntüleyenin bu satırdaki işlem yetkisi + kimin adına.
@@ -207,6 +215,8 @@ export async function PATCH(
       hr_fields?: {
         remaining_days?: number;
         hr_note?: string;
+        /** Yalnız Yıllık İzin; null = boş (zorunlu değil). lib/leave/compensation.ts */
+        leave_wage_amount?: number | null;
       };
       salary_consent_fields?: {
         consent: boolean;
@@ -383,14 +393,44 @@ export async function PATCH(
         return NextResponse.json({ error: "Kalan izin günü (remaining_days) zorunludur" }, { status: 400 });
       }
 
+      // İzin Günü Karşılığı Ücret (REBV-48): opsiyonel; verildiyse geçerli olmalı
+      const wageInput = hr_fields.leave_wage_amount;
+      if (
+        wageInput !== undefined &&
+        wageInput !== null &&
+        (typeof wageInput !== "number" || !Number.isFinite(wageInput) || wageInput < 0)
+      ) {
+        return NextResponse.json({ error: "İzin günü karşılığı ücret geçerli bir tutar olmalıdır" }, { status: 400 });
+      }
+
       // leave_requests tablosunu güncelle
       const { data: leaveRequest } = await supabase
         .from("leave_requests")
-        .select("id")
+        .select("id, leave_type")
         .eq("request_id", requestData.id)
         .single();
 
       if (leaveRequest) {
+        // Ücret ayrı, RLS korumalı tabloda (yalnız talep sahibi + İK + Genel Müdür okur).
+        // Yalnız Yıllık İzin; alan gönderilmediyse mevcut değere dokunma.
+        if (leaveRequest.leave_type === "ANNUAL_LEAVE" && wageInput !== undefined) {
+          const { error: wageError } = await serviceDb
+            .from("leave_request_compensations")
+            .upsert(
+              {
+                request_id: requestData.id,
+                wage_amount: wageInput === null ? null : Math.round(wageInput * 100) / 100,
+                entered_by_employee_id: appUser.employee_id,
+                updated_at: new Date().toISOString(),
+              },
+              { onConflict: "request_id" }
+            );
+          if (wageError) {
+            console.error("Error saving leave wage:", wageError);
+            return NextResponse.json({ error: "İzin ücreti kaydedilemedi" }, { status: 500 });
+          }
+        }
+
         const { error: hrUpdateError } = await serviceDb
           .from("leave_requests")
           .update({

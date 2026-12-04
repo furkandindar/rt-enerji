@@ -21,6 +21,7 @@ import type { ExtraApproversSubmitInput } from "@/components/approvals/extra-app
 import type { RevisionChoice } from "@/components/approvals/revision-request-dialog";
 import { normalizePageSize } from "@/components/ui/pagination-controls";
 import { resolveMentionedIds } from "@/hooks/use-mention-candidates";
+import { parseLeaveWageInput } from "@/lib/leave/compensation-shared";
 
 // Hangi liste fetch'i yapılacağını belirler. Bekleyen ve geçmiş artık ayrı
 // sayfalarda olduğu için aynı anda iki liste yüklenmiyor:
@@ -65,6 +66,8 @@ export function useApprovals(options: UseApprovalsOptions = {}) {
   // HR form states
   const [remainingDays, setRemainingDays] = useState<string>("");
   const [hrNote, setHrNote] = useState<string>("");
+  // Yıllık İzin: İzin Günü Karşılığı Ücret (REBV-48, opsiyonel)
+  const [leaveWage, setLeaveWage] = useState<string>("");
 
   // Salary deduction consent state
   const [salaryDeductionConsent, setSalaryDeductionConsent] = useState(false);
@@ -178,7 +181,12 @@ export function useApprovals(options: UseApprovalsOptions = {}) {
   const isYkbSignedPdfForm = selectedApproval?.workflow_step?.action_type === 'FILL_AND_SIGN' &&
     selectedApproval?.workflow_step?.form_section_key === 'ykb_signed_pdf';
 
-  const hrFormValid = !isHrForm || (remainingDays.trim() !== "" && !isNaN(Number(remainingDays)));
+  // İK adımı yıllık izinde ücreti de alır (hr_details yalnız yıllık izinde FILL_AND_SIGN; yine de türü kontrol et)
+  const isLeaveWageField = isHrForm && selectedApproval?.request?.leave_request?.leave_type === "ANNUAL_LEAVE";
+  const hrFormValid = !isHrForm || (
+    remainingDays.trim() !== "" && !isNaN(Number(remainingDays)) &&
+    (!isLeaveWageField || parseLeaveWageInput(leaveWage) !== undefined)
+  );
   const salaryConsentFormValid = !isSalaryConsentForm || salaryDeductionConsent;
   const onboardingFormValid = !isOnboardingSectionForm || (
     currentSectionConfig != null &&
@@ -444,6 +452,10 @@ export function useApprovals(options: UseApprovalsOptions = {}) {
         toast.error("Kalan izin günü zorunludur");
         return;
       }
+      if (isLeaveWageField && parseLeaveWageInput(leaveWage) === undefined) {
+        toast.error("İzin günü karşılığı ücret geçerli bir tutar olmalıdır");
+        return;
+      }
     }
 
     // Salary consent form validasyonu
@@ -490,7 +502,7 @@ export function useApprovals(options: UseApprovalsOptions = {}) {
       const requestBody: {
         decision: string;
         comment: string;
-        hr_fields?: { remaining_days: number; hr_note?: string };
+        hr_fields?: { remaining_days: number; hr_note?: string; leave_wage_amount?: number | null };
         salary_consent_fields?: { consent: boolean };
         onboarding_fields?: { section_key: string; items: Record<string, { status: string; notes: string }> };
         separation_fields?: { section_key: string; items: Record<string, { status: string; notes: string }> };
@@ -514,6 +526,7 @@ export function useApprovals(options: UseApprovalsOptions = {}) {
         requestBody.hr_fields = {
           remaining_days: Number(remainingDays),
           hr_note: hrNote.trim() || undefined,
+          ...(isLeaveWageField ? { leave_wage_amount: parseLeaveWageInput(leaveWage) ?? null } : {}),
         };
       }
       if (decision === "APPROVED" && isSalaryConsentForm) {
@@ -558,6 +571,7 @@ export function useApprovals(options: UseApprovalsOptions = {}) {
       setComment("");
       setRemainingDays("");
       setHrNote("");
+      setLeaveWage("");
       setSalaryDeductionConsent(false);
       setOnboardingChecklist({});
       setSeparationChecklist({});
@@ -756,6 +770,9 @@ export function useApprovals(options: UseApprovalsOptions = {}) {
     setSignatureDataUrl(null);
     setRemainingDays("");
     setHrNote("");
+    // Revize turunda İK adımı yeniden gelirse önceki ücret dolu gelsin (boş gönderim silerdi)
+    const existingWage = selectedApproval?.request?.leave_compensation?.wage_amount;
+    setLeaveWage(existingWage != null ? existingWage.toFixed(2).replace(".", ",") : "");
     setSalaryDeductionConsent(false);
     setYkbSignedPdfPath(null);
     setYkbSignedPdfFileName(null);
@@ -841,6 +858,7 @@ export function useApprovals(options: UseApprovalsOptions = {}) {
     signatureDataUrl,
     remainingDays,
     hrNote,
+    leaveWage,
     salaryDeductionConsent,
     onboardingChecklist,
     separationChecklist,
@@ -855,6 +873,7 @@ export function useApprovals(options: UseApprovalsOptions = {}) {
 
     // Derived
     isHrForm,
+    isLeaveWageField,
     isSalaryConsentForm,
     isOnboardingSectionForm,
     currentSectionConfig,
@@ -894,6 +913,7 @@ export function useApprovals(options: UseApprovalsOptions = {}) {
     setSignatureDataUrl,
     setRemainingDays,
     setHrNote,
+    setLeaveWage,
     setSalaryDeductionConsent,
     setOnboardingChecklist,
     setSeparationChecklist,

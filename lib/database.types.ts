@@ -776,6 +776,45 @@ export type Database = {
         }
         Relationships: []
       }
+      leave_request_compensations: {
+        Row: {
+          created_at: string
+          entered_by_employee_id: string | null
+          request_id: string
+          updated_at: string
+          wage_amount: number | null
+        }
+        Insert: {
+          created_at?: string
+          entered_by_employee_id?: string | null
+          request_id: string
+          updated_at?: string
+          wage_amount?: number | null
+        }
+        Update: {
+          created_at?: string
+          entered_by_employee_id?: string | null
+          request_id?: string
+          updated_at?: string
+          wage_amount?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "leave_request_compensations_entered_by_employee_id_fkey"
+            columns: ["entered_by_employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "leave_request_compensations_request_id_fkey"
+            columns: ["request_id"]
+            isOneToOne: true
+            referencedRelation: "requests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       leave_requests: {
         Row: {
           address_during_leave: string | null
@@ -3090,6 +3129,10 @@ export type Database = {
     Functions: {
       can_act_on_approval: { Args: { p_approval_id: string }; Returns: boolean }
       can_view_request_content: {
+        Args: { p_request_id: string }
+        Returns: boolean
+      }
+      can_view_sensitive_fields: {
         Args: { p_request_id: string }
         Returns: boolean
       }

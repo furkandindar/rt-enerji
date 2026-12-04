@@ -43,6 +43,9 @@ export interface ApprovalDetailViewProps {
   setRemainingDays: (value: string) => void;
   hrNote: string;
   setHrNote: (value: string) => void;
+  isLeaveWageField: boolean;
+  leaveWage: string;
+  setLeaveWage: (value: string) => void;
   isSalaryConsentForm: boolean;
   salaryDeductionConsent: boolean;
   setSalaryDeductionConsent: (value: boolean) => void;
@@ -97,6 +100,9 @@ export function ApprovalDetailView({
   setRemainingDays,
   hrNote,
   setHrNote,
+  isLeaveWageField,
+  leaveWage,
+  setLeaveWage,
   isSalaryConsentForm,
   salaryDeductionConsent,
   setSalaryDeductionConsent,
@@ -438,6 +444,9 @@ export function ApprovalDetailView({
             setRemainingDays={setRemainingDays}
             hrNote={hrNote}
             setHrNote={setHrNote}
+            isLeaveWageField={isLeaveWageField}
+            leaveWage={leaveWage}
+            setLeaveWage={setLeaveWage}
             isSalaryConsentForm={isSalaryConsentForm}
             salaryDeductionConsent={salaryDeductionConsent}
             setSalaryDeductionConsent={setSalaryDeductionConsent}

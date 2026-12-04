@@ -700,7 +700,8 @@ export async function insertApprovalChain(
         console.log('Generating PDF after all auto-approvals for request:', requestId);
         // Render service role ile: RLS'li oturum zincirin tüm satırlarını göremeyebilir
         // (bkz. lib/pdf/build-and-upload-request-pdf.ts).
-        const pdfBuffer = await generateRequestPDF({ requestId, supabase: admin });
+        // Saklanan PDF hassas alanlarla (bkz. lib/pdf/build-and-upload-request-pdf.ts)
+        const pdfBuffer = await generateRequestPDF({ requestId, supabase: admin, includeSensitive: true });
         const finalPdfBuffer = await mergeAttachments(pdfBuffer, requestId, admin);
         const pdfPath = await uploadRequestPDF({ requestId, pdfBuffer: finalPdfBuffer });
 

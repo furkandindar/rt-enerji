@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { generateRequestPDF } from "@/lib/pdf/generate-request-pdf";
 import { buildPdfFileName, buildContentDisposition } from "@/lib/pdf/file-naming";
 import { authorizePdfAccess } from "@/lib/pdf/authorize-pdf-access";
+import { mustServeRedactedPdf } from "@/lib/pdf/redacted-request-pdf";
 
 // GET /api/requests/[id]/pdf/preview-live
 // Süreç içindeki bir talep için o anki haliyle PDF üretir.
@@ -27,16 +28,18 @@ export async function GET(
     // Render service role ile yapılır: yetki yukarıda doğrulandı ve Admin/Müdür
     // gibi süreç dışı görüntüleyicilerde RLS nested ilişkileri (imza alanları,
     // workflow detay tabloları) eksik bırakıp PDF'i bozabilir.
+    // Yıllık İzin ücreti (REBV-48) yalnız talep sahibi + İK + Genel Müdür'ün önizlemesine basılır.
+    const wf = requestData.workflow_definition;
+    const workflowCode = Array.isArray(wf) ? wf[0]?.code : wf?.code;
     const pdfBuffer = await generateRequestPDF({
       requestId: id,
       supabase: createServiceRoleClient(),
+      includeSensitive: !(await mustServeRedactedPdf(supabase, id, workflowCode)),
     });
     const body = new Uint8Array(pdfBuffer);
 
     // 5. İnsan-okur dosya adı
-    const wf = requestData.workflow_definition;
     const requester = requestData.requester;
-    const workflowCode = Array.isArray(wf) ? wf[0]?.code : wf?.code;
     const requesterRow = Array.isArray(requester) ? requester[0] : requester;
 
     const fileName = buildPdfFileName({

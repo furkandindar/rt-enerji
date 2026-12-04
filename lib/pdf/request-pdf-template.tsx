@@ -3,6 +3,7 @@ import { Document, Page, Text, View, StyleSheet, Font, Image } from '@react-pdf/
 import { formatTrDate, formatTrDateTime } from '@/lib/timezone';
 import { SignatureFont } from '@/lib/signature/types';
 import type { PdfApproval, PdfRequest, PdfRequester, SignatureInfo } from './types';
+import { LEAVE_WAGE_INFO_TEXT, LEAVE_WAGE_LABEL, formatLeaveWage, type LeaveCompensationView } from '@/lib/leave/compensation-shared';
 import path from 'path';
 
 // Logo path - Server-side render için mutlak yol gerekli
@@ -318,6 +319,11 @@ interface RequestPDFTemplateProps {
   approvals: PdfApproval[];
   workflowName?: string;
   signatures?: Record<string, SignatureInfo>; // employeeId -> signature info
+  /**
+   * Yıllık İzin ücreti (REBV-48). Verildiyse "İzin Günü Karşılığı Ücret" satırı ve ücret
+   * bilgi cümlesi basılır; null/undefined → ikisi de hiç basılmaz (yetkisiz görünüm).
+   */
+  leaveCompensation?: LeaveCompensationView | null;
 }
 
 export const RequestPDFTemplate: React.FC<RequestPDFTemplateProps> = ({
@@ -326,6 +332,7 @@ export const RequestPDFTemplate: React.FC<RequestPDFTemplateProps> = ({
   leaveRequest,
   approvals,
   signatures = {},
+  leaveCompensation = null,
 }) => {
   // İmza render helper
   const renderSignature = (employeeId: string, status?: string) => {
@@ -358,6 +365,9 @@ export const RequestPDFTemplate: React.FC<RequestPDFTemplateProps> = ({
 
   // HR notu (Personel Müdürlüğü tarafından giriliyor - opsiyonel)
   const hrNote = leaveRequest?.hr_note || null;
+
+  // Yıllık İzin ücreti: yalnız yetkili görünümde (leaveCompensation verildiyse) basılır
+  const showLeaveWage = leaveRequest?.leave_type === 'ANNUAL_LEAVE' && !!leaveCompensation;
 
   // Uzaktan Çalışma Formu (REMOTE_WORK) izin şablonunu kullanır ama kağıdı farklı:
   // adres / kalan izin / İK notu yok, sağ üstte oluşturma tarihi + saat, kendi bilgi kutusu.
@@ -493,6 +503,13 @@ export const RequestPDFTemplate: React.FC<RequestPDFTemplateProps> = ({
               <View style={styles.labelCell}><Text style={styles.labelText}>Kalan İzin Günü</Text></View>
               <View style={styles.valueCell}><Text style={styles.valueText}>{kalanIzinGunu}</Text></View>
             </View>
+            {/* İzin Günü Karşılığı Ücret — yalnız yetkili görünüm (REBV-48) */}
+            {showLeaveWage && (
+              <View style={styles.tableRow}>
+                <View style={styles.labelCell}><Text style={styles.labelText}>{LEAVE_WAGE_LABEL}</Text></View>
+                <View style={styles.valueCell}><Text style={styles.valueText}>{formatLeaveWage(leaveCompensation?.wage_amount)}</Text></View>
+              </View>
+            )}
             {/* İzin Talep Nedeni */}
             <View style={hrNote ? styles.tableRow : styles.tableRowLast}>
               <View style={styles.labelCell}><Text style={styles.labelText}>İzin Talep Nedeni</Text></View>
@@ -566,6 +583,9 @@ export const RequestPDFTemplate: React.FC<RequestPDFTemplateProps> = ({
                   <Text style={styles.infoText}>
                     Bölünmüş yıllık izinler haftasonu, resmi tatil ve haftasonları ile birleştirilemez.
                   </Text>
+                  {showLeaveWage && (
+                    <Text style={[styles.infoText, { marginTop: 8 }]}>{LEAVE_WAGE_INFO_TEXT}</Text>
+                  )}
                 </>
               )}
               <Text style={[styles.infoBold, leaveRequest?.leave_type === 'ANNUAL_LEAVE' ? { marginTop: 8 } : {}]}>ASİSTAN – Bildirim</Text>

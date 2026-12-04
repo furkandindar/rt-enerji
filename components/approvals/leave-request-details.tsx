@@ -4,6 +4,7 @@ import { format } from "date-fns";
 import { tr } from "date-fns/locale";
 import { leaveTypeLabels } from "@/lib/approvals/constants";
 import type { PendingApproval } from "@/lib/approvals/types";
+import { LeaveCompensationSection } from "@/components/leave/leave-compensation-section";
 
 interface LeaveRequestDetailsProps {
   approval: PendingApproval;
@@ -69,6 +70,7 @@ export function LeaveRequestDetails({ approval }: LeaveRequestDetailsProps) {
           )}
         </div>
       )}
+      <LeaveCompensationSection compensation={approval.request.leave_compensation} />
     </>
   );
 }

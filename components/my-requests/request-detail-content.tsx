@@ -50,6 +50,8 @@ import type {
   ApprovalStatus as RequestLifecycleActionsApprovalStatus,
 } from "@/lib/workflow/types";
 import { RichTextDisplay } from "@/components/ui/rich-text-display";
+import { LeaveCompensationSection } from "@/components/leave/leave-compensation-section";
+import type { LeaveCompensationView } from "@/lib/leave/compensation-shared";
 import { OnboardingApprovalSummary, RestrictedContentNotice, SeparationApprovalSummary } from "@/components/hr-approval/hr-approval-summary";
 import { pickOne, type OnboardingApprovalRecord, type SeparationApprovalRecord } from "@/lib/hr-approval/display";
 
@@ -211,6 +213,8 @@ export interface Request {
   salary_hidden?: boolean;
   workflow_definition: WorkflowDefinition;
   leave_request?: LeaveRequestData;
+  /** Yıllık İzin ücreti — yalnız yetkili görüntüleyende gelir (REBV-48) */
+  leave_compensation?: LeaveCompensationView;
   salary_advance_request?: SalaryAdvanceRequest;
   overtime_request?: OvertimeRequest;
   onboarding_request?: OnboardingRequestData;
@@ -630,6 +634,7 @@ export function RequestDetailContent({
                   <p className="text-sm font-semibold">{selectedRequest.leave_request.reason}</p>
                 </div>
               )}
+              <LeaveCompensationSection compensation={selectedRequest.leave_compensation} />
             </>
           )}
 

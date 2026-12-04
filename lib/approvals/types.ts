@@ -1,5 +1,6 @@
 import { SignatureFont } from "@/lib/signature/types";
 import type { OnboardingApprovalRecord, SeparationApprovalRecord } from "@/lib/hr-approval/display";
+import type { LeaveCompensationView } from "@/lib/leave/compensation-shared";
 
 export interface EmployeePosition {
   position: {
@@ -163,6 +164,8 @@ export interface PendingApproval {
       reason: string | null;
       hr_note: string | null;
     };
+    /** Yıllık İzin ücreti — yalnız yetkili görüntüleyende gelir (REBV-48, lib/leave/compensation.ts) */
+    leave_compensation?: LeaveCompensationView;
     salary_advance_request?: SalaryAdvanceRequest;
     overtime_request?: OvertimeRequest;
     onboarding_request?: {

@@ -44,7 +44,9 @@ export async function buildAndUploadRequestPDF(
   const renderClient = createServiceRoleClient();
 
   try {
-    const pdfBuffer = await generateRequestPDF({ requestId, supabase: renderClient });
+    // Saklanan PDF (+ SharePoint kopyası) hassas alanlarla basılır (REBV-48, kullanıcı kararı
+    // 2026-12-04: arşiv ücretli). Yetkisiz görüntüleyene PDF uçları ücretsiz hali anlık üretir.
+    const pdfBuffer = await generateRequestPDF({ requestId, supabase: renderClient, includeSensitive: true });
     finalPdfBuffer = await mergeAttachments(pdfBuffer, requestId, renderClient);
     pdfPath = await uploadRequestPDF({ requestId, pdfBuffer: finalPdfBuffer });
   } catch (err) {

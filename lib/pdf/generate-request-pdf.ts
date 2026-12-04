@@ -20,10 +20,18 @@ import { SignatureFont, DEFAULT_SIGNATURE_FONT } from '@/lib/signature/types';
 import type { PdfApproval, SignatureInfo } from './types';
 import { getPositionTitlesByEmployee } from '@/lib/workflow/extra-approvers';
 import { isRevisionResponseRow } from '@/lib/workflow/revision-response';
+import { ANNUAL_LEAVE_WORKFLOW_CODE, readLeaveCompensationForPdf } from '@/lib/leave/compensation';
 
 interface GeneratePDFOptions {
   requestId: string;
   supabase: SupabaseClient;
+  /**
+   * Hassas alanları bas (Yıllık İzin: İzin Günü Karşılığı Ücret + ücret bilgi cümlesi,
+   * REBV-48). Varsayılan KAPALI: yeni bir çağıran yanlışlıkla ücret sızdırmasın.
+   * Saklanan PDF (+ SharePoint) ve yetkili görüntüleyenin anlık PDF'i true geçer;
+   * yetki kararı çağırandadır (lib/leave/compensation.ts → canViewSensitiveFields).
+   */
+  includeSensitive?: boolean;
 }
 
 /**
@@ -34,7 +42,7 @@ interface GeneratePDFOptions {
 export async function generateRequestPDF(
   options: GeneratePDFOptions
 ): Promise<Buffer> {
-  const { requestId, supabase } = options;
+  const { requestId, supabase, includeSensitive = false } = options;
 
   // Talep verilerini getir (imza bilgileri dahil)
   const { data: request, error: requestError } = await supabase
@@ -364,6 +372,11 @@ export async function generateRequestPDF(
     }) as React.ReactElement<DocumentProps>;
   } else {
     // İzin Talebi PDF'i (varsayılan)
+    // Yıllık İzin ücreti ayrı, RLS korumalı tablodadır; yalnız includeSensitive ile basılır.
+    const leaveCompensation =
+      includeSensitive && request.workflow_definition?.code === ANNUAL_LEAVE_WORKFLOW_CODE
+        ? await readLeaveCompensationForPdf(supabase, requestId)
+        : null;
     pdfDocument = React.createElement(RequestPDFTemplate, {
       request,
       requester: request.requester,
@@ -371,6 +384,7 @@ export async function generateRequestPDF(
       approvals,
       workflowName: request.workflow_definition?.name || 'Talep',
       signatures,
+      leaveCompensation,
     }) as React.ReactElement<DocumentProps>;
   }
 

@@ -2,6 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
 import { getRequestDetailSelect, getTypeJoinKey } from "@/lib/my-requests/server-selects";
 import { getRequestContentAccess, applyRestrictedContentView } from "@/lib/workflow/content-access";
+import { attachLeaveCompensation } from "@/lib/leave/compensation";
 
 // Postgres "canceling statement due to statement timeout"
 const PG_STATEMENT_TIMEOUT = "57014";
@@ -115,6 +116,14 @@ export async function GET(
         getTypeJoinKey(workflowCode)
       );
     }
+
+    // Yıllık İzin ücreti (REBV-48): yalnız talep sahibi + İK + Genel Müdür'e eklenir
+    await attachLeaveCompensation(
+      supabase,
+      request as unknown as Record<string, unknown>,
+      requestId,
+      workflowCode
+    );
 
     return NextResponse.json(request);
   } catch (error) {

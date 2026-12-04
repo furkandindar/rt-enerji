@@ -1,7 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
-import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { NextResponse } from "next/server";
-import { downloadRequestPDF } from "@/lib/storage/upload-request-pdf";
+import { loadRequestPdfForViewer } from "@/lib/pdf/redacted-request-pdf";
 import { buildPdfFileName, buildContentDisposition } from "@/lib/pdf/file-naming";
 import { authorizePdfAccess } from "@/lib/pdf/authorize-pdf-access";
 
@@ -26,21 +25,19 @@ export async function GET(
       return NextResponse.json({ error: "PDF not found for this request" }, { status: 404 });
     }
 
-    // 5. Storage'dan PDF'i indir
-    // Yetki yukarıda uygulama seviyesinde doğrulandı; storage bucket
-    // politikası Admin/Müdür görüntüleyicileri kapsamadığı için indirme service role ile yapılır.
-    const pdfBlob = await downloadRequestPDF(
-      requestData.pdf_path,
-      createServiceRoleClient()
-    );
-    const arrayBuffer = await pdfBlob.arrayBuffer();
-    const buffer = Buffer.from(arrayBuffer);
-
-    // 6. İnsan-okur dosya adı (inline gösterilse de "Save as" için isim önemli)
     const wf = requestData.workflow_definition;
     const requester = requestData.requester;
     const workflowCode = Array.isArray(wf) ? wf[0]?.code : wf?.code;
     const requesterRow = Array.isArray(requester) ? requester[0] : requester;
+
+    // 5. Storage'dan PDF'i indir
+    // Yetki yukarıda uygulama seviyesinde doğrulandı; storage bucket
+    // politikası Admin/Müdür görüntüleyicileri kapsamadığı için indirme service role ile yapılır.
+    // Yıllık İzin: saklanan PDF ücretli → yetkisiz görüntüleyene ücretsiz hali anlık üretilir
+    // (REBV-48, lib/pdf/redacted-request-pdf.ts).
+    const buffer = await loadRequestPdfForViewer(supabase, id, requestData.pdf_path, workflowCode);
+
+    // 6. İnsan-okur dosya adı (inline gösterilse de "Save as" için isim önemli)
 
     const fileName = buildPdfFileName({
       request_no: requestData.request_no,

@@ -131,6 +131,9 @@ function ApprovalDetailPageInner() {
         setRemainingDays={approvals.setRemainingDays}
         hrNote={approvals.hrNote}
         setHrNote={approvals.setHrNote}
+        isLeaveWageField={approvals.isLeaveWageField}
+        leaveWage={approvals.leaveWage}
+        setLeaveWage={approvals.setLeaveWage}
         isSalaryConsentForm={approvals.isSalaryConsentForm}
         salaryDeductionConsent={approvals.salaryDeductionConsent}
         setSalaryDeductionConsent={approvals.setSalaryDeductionConsent}

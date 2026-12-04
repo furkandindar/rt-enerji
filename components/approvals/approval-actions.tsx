@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Loader2, UserPlus } from "lucide-react";
+import { Loader2, Lock, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -31,6 +31,7 @@ import {
 } from "@/components/approvals/extra-approvers-dialog";
 import type { WorkflowStepAttachmentConfig, RequestAttachment } from "@/lib/workflow/types";
 import type { ChecklistStatus, ChecklistItem, SignatureInfo, PendingApproval } from "@/lib/approvals/types";
+import { LEAVE_WAGE_LABEL, parseLeaveWageInput } from "@/lib/leave/compensation-shared";
 
 interface ApprovalActionsProps {
   // Teyit penceresindeki özet için
@@ -42,6 +43,10 @@ interface ApprovalActionsProps {
   setRemainingDays: (value: string) => void;
   hrNote: string;
   setHrNote: (value: string) => void;
+  /** Yıllık İzin İK adımı: İzin Günü Karşılığı Ücret (REBV-48, opsiyonel) */
+  isLeaveWageField: boolean;
+  leaveWage: string;
+  setLeaveWage: (value: string) => void;
 
   // Salary consent
   isSalaryConsentForm: boolean;
@@ -117,6 +122,9 @@ export function ApprovalActions({
   setRemainingDays,
   hrNote,
   setHrNote,
+  isLeaveWageField,
+  leaveWage,
+  setLeaveWage,
   isSalaryConsentForm,
   salaryDeductionConsent,
   setSalaryDeductionConsent,
@@ -257,6 +265,29 @@ signatureDataUrl,
               <p className="text-sm text-red-500">Geçerli bir sayı giriniz</p>
             )}
           </div>
+          {isLeaveWageField && (
+            <div className="space-y-2">
+              <Label htmlFor="leave_wage_amount" className="flex items-center gap-1.5 text-sm font-medium">
+                {LEAVE_WAGE_LABEL} (TL, Opsiyonel)
+                <Lock className="h-3 w-3 text-muted-foreground" aria-hidden="true" />
+              </Label>
+              <Input
+                id="leave_wage_amount"
+                inputMode="decimal"
+                placeholder="Örn: 12.500,00"
+                value={leaveWage}
+                onChange={(e) => setLeaveWage(e.target.value)}
+                disabled={isSubmitting}
+              />
+              {parseLeaveWageInput(leaveWage) === undefined ? (
+                <p className="text-sm text-red-500">Geçerli bir tutar giriniz (örn. 12.500,00)</p>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  Yalnız talep sahibi, İnsan Kaynakları ve Genel Müdür görür; diğer onaycılar ve PDF görünümleri bu satırı görmez.
+                </p>
+              )}
+            </div>
+          )}
           <div className="space-y-2">
             <Label htmlFor="hr_note" className="text-sm font-medium">
               İK Notu (Opsiyonel)
