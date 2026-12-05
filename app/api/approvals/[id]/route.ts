@@ -1,35 +1,18 @@
 import { createClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
-import {
-  notifyApprover,
-  notifyRequestApproved,
-  notifyRequestRejected,
-  ACTIONABLE_REQUEST_STATUSES,
-} from "@/lib/workflow";
-import { after } from "next/server";
-import { buildAndUploadRequestPDF } from "@/lib/pdf/build-and-upload-request-pdf";
-import {
-  enqueueSharePointSync,
-  enqueueSharePointSyncFromStorage,
-} from "@/lib/sharepoint/enqueue-sync";
-import { stampPDF, type StampPositionOverrides } from "@/lib/pdf/stamp-pdf";
+import { ACTIONABLE_REQUEST_STATUSES } from "@/lib/workflow";
 import { createServiceRoleClient } from "@/lib/supabase/server";
-import { StampPosition } from "@/lib/workflow/types";
 import { getApprovalDetailSelect, getTypeJoinKey } from "@/lib/my-requests/server-selects";
 import { getRequestContentAccess, applyRestrictedContentView } from "@/lib/workflow/content-access";
 import { attachLeaveCompensation } from "@/lib/leave/compensation";
 import { isValidYkbSignedPdfPath } from "@/lib/storage/ykb-signed-pdf-path";
-import {
-  resolveActingRights,
-  getEmployeeFullName,
-  formatActingName,
-  NO_ACTING_RIGHTS,
-} from "@/lib/workflow/delegation";
-import { mentionContextLabel, parseMentionIds } from "@/lib/workflow/mentions-shared";
-import { scheduleMentions } from "@/lib/workflow/mentions";
+import { resolveActingRights, NO_ACTING_RIGHTS } from "@/lib/workflow/delegation";
+import { parseMentionIds } from "@/lib/workflow/mentions-shared";
+import { schedulePostDecisionEffects, type DecisionOutcome } from "@/lib/workflow/post-decision-effects";
 
-// PDF gen + merge + Storage upload + SharePoint enqueue (after()) zinciri
-// Vercel Pro default 60s'yi aşabilir; explicit set ediyoruz.
+// Karar sonrası PDF gen + merge + Storage upload + bildirim/e-posta + SharePoint enqueue
+// yanıttan sonra after() içinde çalışır (lib/workflow/post-decision-effects.ts) ve
+// fonksiyonun süre bütçesini paylaşır; Vercel default'u aşabilir → explicit.
 export const maxDuration = 60;
 
 // Postgres "canceling statement due to statement timeout"
@@ -644,7 +627,7 @@ export async function PATCH(
       })
       .eq("id", id)
       .eq("status", "PENDING")
-      .select("id");
+      .select("*");
 
     if (updateError) {
       console.error("Error updating approval:", updateError);
@@ -659,48 +642,11 @@ export async function PATCH(
       );
     }
 
-    // 4. Workflow bilgilerini al (bildirimler için)
-    const { data: workflowDef } = await supabase
-      .from("workflow_definitions")
-      .select("code, name")
-      .eq("id", requestData.workflow_definition_id)
-      .single();
+    // 5. Talebi ilerlet (statü / current_step / ileri oto-onay) — yanıt yalnız bunu
+    // bekler. PDF, kaşe, bildirim, e-posta ve @anmalar yanıt döndükten sonra
+    // schedulePostDecisionEffects (after) içinde çalışır (REBV-47).
+    let outcome: DecisionOutcome;
 
-    const workflowName = workflowDef?.name || "Talep";
-    const workflowCode = workflowDef?.code || "";
-
-    // Stamp approval ise konu bilgisini al (bildirimde kullanılacak)
-    let stampSubject: string | undefined;
-    if (workflowCode === 'STAMP_APPROVAL') {
-      const { data: stampReq } = await supabase
-        .from("stamp_requests")
-        .select("subject")
-        .eq("request_id", requestData.id)
-        .single();
-      stampSubject = stampReq?.subject || undefined;
-    }
-
-    // Onaycının adını al
-    const { data: approverEmployee } = await supabase
-      .from("employees")
-      .select("first_name, last_name")
-      .eq("id", appUser.employee_id)
-      .single();
-
-    let approverName = approverEmployee
-      ? `${approverEmployee.first_name} ${approverEmployee.last_name}`
-      : "Yönetici";
-    if (acting.isDelegate && acting.onBehalfOfEmployeeId) {
-      // Bildirim/e-posta metinlerinde "Ad Soyad (X adına vekaleten)"
-      const onBehalfName = await getEmployeeFullName(supabase, acting.onBehalfOfEmployeeId);
-      approverName = formatActingName(approverName, onBehalfName);
-    }
-
-    // @mention: bu aksiyonda notu (comment) içeren asıl bildirimi alanlar —
-    // anıldılarsa ayrıca "sizden bahsedildi" bildirimi gitmez.
-    const commentDeliveredTo = new Set<string>();
-
-    // 5. Request'i güncelle ve bildirim gönder
     if (decision === 'REJECTED') {
       // Reddedildi - talep reddedilir
       await serviceDb
@@ -711,71 +657,31 @@ export async function PATCH(
         })
         .eq("id", requestData.id);
 
-      // Reddedilen talep için de PDF üret (müşteri talebi)
-      // STAMP_APPROVAL: kaşelenmiş PDF üretmek mümkün değil, orijinal yüklenen
-      // PDF'i pdf_path'e kopyala. Diğer workflow'lar standart pipeline.
-      try {
-        if (workflowCode === 'STAMP_APPROVAL') {
-          const { data: stampReq } = await supabase
-            .from("stamp_requests")
-            .select("original_pdf_path")
-            .eq("request_id", requestData.id)
-            .single();
-
-          if (stampReq?.original_pdf_path) {
-            await serviceDb
-              .from("requests")
-              .update({ pdf_path: stampReq.original_pdf_path })
-              .eq("id", requestData.id);
-            console.log('Rejected stamp request: original PDF path copied to pdf_path:', stampReq.original_pdf_path);
-
-            // Reddedilen kaşe talebi de arşive düşer (Reddedilen klasörü) —
-            // kaşeli akış buildAndUploadRequestPDF kullanmadığı için manuel.
-            const rejectedStampPdfPath = stampReq.original_pdf_path;
-            after(() =>
-              enqueueSharePointSyncFromStorage({
-                requestId: requestData.id,
-                supabasePdfPath: rejectedStampPdfPath,
-              })
-            );
-          } else {
-            console.warn('Rejected stamp request has no original_pdf_path:', requestData.id);
-          }
-        } else {
-          console.log('Generating PDF for rejected request:', requestData.id);
-          const pdfPath = await buildAndUploadRequestPDF({
-            requestId: requestData.id,
-            supabase,
-          });
-          console.log('Rejected request PDF uploaded:', pdfPath);
-        }
-      } catch (pdfError) {
-        // PDF üretim hatası bildirimi engellemesin
-        console.error('Error generating/uploading PDF for rejected request:', pdfError);
-      }
-
-      // Talep edene "reddedildi" bildirimi gönder
-      await notifyRequestRejected(
-        supabase,
-        requestData.requester_employee_id,
-        requestData.id,
-        workflowName,
-        approverName,
-        stampSubject,
-        { decidedByName: approverName, decisionComment: comment }
-      );
-      commentDeliveredTo.add(requestData.requester_employee_id);
+      outcome = { kind: 'REJECTED' };
     } else {
       // Onaylandı - sonraki adıma geç veya tamamla
       // RLS, onaycıya sadece kendi satırını gösteriyor; iş akışı tamamlandı mı
-      // hesabı için tüm satırlara ihtiyaç var → service-role ile çek (line 190'da
-      // approver kontrolü yapıldığı için güvenli).
-      const supabaseAdmin = createServiceRoleClient();
-
-      const { data: allSteps } = await supabaseAdmin
-        .from("workflow_steps")
-        .select("phase, form_section_key")
-        .eq("workflow_definition_id", requestData.workflow_definition_id);
+      // hesabı için tüm satırlara ihtiyaç var → service-role ile çek (approver
+      // kontrolü yukarıda yapıldığı için güvenli).
+      // V5: Sadece aktif cycle — eski cycle audit için tutuluyor, otomatik onay verilemez.
+      const [{ data: allSteps }, { data: allApprovals }] = await Promise.all([
+        serviceDb
+          .from("workflow_steps")
+          .select("phase, form_section_key")
+          .eq("workflow_definition_id", requestData.workflow_definition_id),
+        serviceDb
+          .from("request_approvals")
+          .select(`
+            id,
+            status,
+            approver_employee_id,
+            sequence_order,
+            workflow_step:workflow_steps(step_order, phase, action_type)
+          `)
+          .eq("request_id", requestData.id)
+          .eq("revision_cycle", requestData.current_revision_cycle ?? 0)
+          .order("sequence_order", { ascending: true }),
+      ]);
 
       // COMPLETION fazında adım var mı? (V4)
       const hasCompletionPhase = allSteps?.some(
@@ -788,21 +694,6 @@ export async function PATCH(
         (s: { phase: string; form_section_key: string | null }) =>
           s.phase === 'COMPLETION' && s.form_section_key === 'ykb_signed_pdf'
       ) || false;
-
-      // Tüm approval kayıtlarını al (sequence_order ile sıralı)
-      // V5: Sadece aktif cycle — eski cycle audit için tutuluyor, otomatik onay verilemez.
-      const { data: allApprovals } = await supabaseAdmin
-        .from("request_approvals")
-        .select(`
-          id,
-          status,
-          approver_employee_id,
-          sequence_order,
-          workflow_step:workflow_steps(step_order, phase, action_type)
-        `)
-        .eq("request_id", requestData.id)
-        .eq("revision_cycle", requestData.current_revision_cycle ?? 0)
-        .order("sequence_order", { ascending: true });
 
       const totalApprovalCount = allApprovals?.length || 0;
 
@@ -877,6 +768,13 @@ export async function PATCH(
 
       const isCompleted = nextStep > totalApprovalCount;
 
+      // Sıradaki PENDING onayın sahibi (bildirim alacak kişi)
+      const nextApproverEmployeeId =
+        allApprovals?.find(
+          (a: { status: string; sequence_order: number }) =>
+            a.sequence_order === nextStep && a.status === 'PENDING'
+        )?.approver_employee_id ?? null;
+
       // ----------------------------------------------------------------
       // V4: APPROVAL fazı tamamlandı mı kontrol et
       // Eğer COMPLETION fazı varsa ve sonraki onayın ait olduğu step
@@ -896,10 +794,8 @@ export async function PATCH(
       const isCompletionFinished = isCompleted && hasCompletionPhase;
 
       if (isCompleted && !hasCompletionPhase) {
-        // ================================================================
-        // MEVCUT DAVRANIŞ: Tüm adımlar tamamlandı, COMPLETION fazı yok
-        // İzin, avans, işe giriş, ayrılış vb. süreçler buraya düşer
-        // ================================================================
+        // Tüm adımlar tamamlandı, COMPLETION fazı yok
+        // İzin, avans, işe giriş, ayrılış, kaşeli belge vb. süreçler buraya düşer
         await serviceDb
           .from("requests")
           .update({
@@ -909,152 +805,9 @@ export async function PATCH(
           })
           .eq("id", requestData.id);
 
-        // PDF oluştur ve Storage'a yükle
-        try {
-          if (workflowCode === 'STAMP_APPROVAL') {
-            // ===== STAMP APPROVAL: Kaşelenmiş PDF oluştur =====
-            console.log('Stamp approval completed, generating stamped PDF for request:', requestData.id);
-
-            // stamp_request detaylarını al
-            const { data: stampRequest } = await supabase
-              .from("stamp_requests")
-              .select("*, stamp:stamps(*)")
-              .eq("request_id", requestData.id)
-              .single();
-
-            if (stampRequest && stampRequest.stamp) {
-              // GM'in (onaylayan) imza bilgilerini al
-              const { data: gmEmployee } = await supabase
-                .from("employees")
-                .select("first_name, last_name, signature_text, signature_font")
-                .eq("id", appUser.employee_id)
-                .single();
-
-              const gmSignatureText = gmEmployee?.signature_text
-                || (gmEmployee ? `${gmEmployee.first_name} ${gmEmployee.last_name}` : undefined);
-
-              // Kaşelenmiş PDF oluştur
-              const stampedPdfBuffer = await stampPDF({
-                originalPdfPath: stampRequest.original_pdf_path,
-                stampImagePath: stampRequest.stamp.image_path,
-                stampWidth: stampRequest.stamp.width,
-                stampHeight: stampRequest.stamp.height,
-                stampPosition: stampRequest.stamp_position as StampPosition,
-                selectedPages: stampRequest.selected_pages,
-                stampXRatio: stampRequest.stamp_x_ratio,
-                stampYRatio: stampRequest.stamp_y_ratio,
-                stampPositionOverrides: stampRequest.stamp_position_overrides as StampPositionOverrides | null,
-                signatureText: gmSignatureText,
-                signatureFont: gmEmployee?.signature_font || undefined,
-                signatureImageDataUrl: signature_data_url,
-              });
-
-              // Kaşelenmiş PDF'i Storage'a yükle (supabaseAdmin yukarıda kuruldu)
-              const now = new Date();
-              const year = now.getFullYear();
-              const month = String(now.getMonth() + 1).padStart(2, '0');
-              const stampedFileName = `stamp_${Date.now()}_stamped.pdf`;
-              const stampedPdfPath = `${year}/${month}/${stampedFileName}`;
-
-              const { error: uploadError } = await supabaseAdmin.storage
-                .from('request-documents')
-                .upload(stampedPdfPath, stampedPdfBuffer, {
-                  contentType: 'application/pdf',
-                  upsert: false,
-                });
-
-              if (uploadError) {
-                console.error('Error uploading stamped PDF:', uploadError);
-                await serviceDb
-                  .from("requests")
-                  .update({
-                    pdf_status: 'failed',
-                    pdf_last_error: `Stamp upload: ${uploadError.message}`,
-                  })
-                  .eq("id", requestData.id);
-              } else {
-                // stamp_requests tablosunda stamped_pdf_path güncelle
-                await serviceDb
-                  .from("stamp_requests")
-                  .update({ stamped_pdf_path: stampedPdfPath })
-                  .eq("id", stampRequest.id);
-
-                // requests tablosunda pdf_path + pdf_status güncelle
-                await serviceDb
-                  .from("requests")
-                  .update({
-                    pdf_path: stampedPdfPath,
-                    pdf_status: 'success',
-                    pdf_last_error: null,
-                  })
-                  .eq("id", requestData.id);
-
-                console.log('Stamped PDF uploaded and saved:', stampedPdfPath);
-
-                // SharePoint sync — kaşeli akış buildAndUploadRequestPDF kullanmıyor
-                // (stampPDF kendi başına PDF üretiyor), bu yüzden manuel enqueue.
-                // after(): Vercel response'tan sonra runtime'ı açık tutar.
-                const stampRequestId = requestData.id;
-                after(async () => {
-                  try {
-                    await enqueueSharePointSync({
-                      requestId: stampRequestId,
-                      pdfBuffer: stampedPdfBuffer,
-                      supabasePdfPath: stampedPdfPath,
-                    });
-                  } catch (err) {
-                    console.error('[sharepoint-enqueue stamp]', err);
-                  }
-                });
-              }
-            } else {
-              console.error('Stamp request or stamp not found for request:', requestData.id);
-              await serviceDb
-                .from("requests")
-                .update({
-                  pdf_status: 'failed',
-                  pdf_last_error: 'Stamp request or stamp not found',
-                })
-                .eq("id", requestData.id);
-            }
-          } else {
-            // ===== DİĞER WORKFLOW'LAR: Normal PDF oluştur =====
-            // buildAndUploadRequestPDF: generate + merge + Storage upload + pdf_path UPDATE
-            // + fire-and-forget SharePoint sync (env'le killswitch'li).
-            const pdfPath = await buildAndUploadRequestPDF({
-              requestId: requestData.id,
-              supabase,
-            });
-            console.log('PDF uploaded successfully:', pdfPath);
-          }
-        } catch (pdfError) {
-          // PDF oluşturma hatası - loglayalım ama işlemi durdurmayalım.
-          // buildAndUploadRequestPDF zaten kendi içinde pdf_status='failed'
-          // yazıyor; stamp akışı için defansif olarak biz de yazıyoruz.
-          console.error('Error generating/uploading PDF:', pdfError);
-          const message = pdfError instanceof Error ? pdfError.message : String(pdfError);
-          await serviceDb
-            .from("requests")
-            .update({ pdf_status: 'failed', pdf_last_error: message })
-            .eq("id", requestData.id);
-        }
-
-        // Talep edene "onaylandı" bildirimi gönder
-        await notifyRequestApproved(
-          supabase,
-          requestData.requester_employee_id,
-          requestData.id,
-          workflowName,
-          stampSubject,
-          { decidedByName: approverName, decisionComment: comment }
-        );
-        commentDeliveredTo.add(requestData.requester_employee_id);
-
+        outcome = { kind: 'APPROVED_FINAL' };
       } else if (isEnteringCompletionPhase) {
-        // ================================================================
         // V4: Tüm APPROVAL adımları bitti, COMPLETION fazına geçiliyor
-        // Görev formu gibi çok fazlı süreçler buraya düşer
-        // ================================================================
         console.log('All APPROVAL steps completed. Entering COMPLETION phase for request:', requestData.id);
 
         await serviceDb
@@ -1065,63 +818,9 @@ export async function PATCH(
           })
           .eq("id", requestData.id);
 
-        // Onay PDF'i oluştur (gerçekleşen tarihler henüz boş)
-        // buildAndUploadRequestPDF: generate + merge + Storage upload + pdf_path UPDATE.
-        // SharePoint sync ARTIK BURADA GERÇEKLEŞMEZ: enqueue terminal olmayan
-        // statüleri (AWAITING_COMPLETION dahil) atlar — arşive yalnız kesin
-        // sonuçlu belge gider. Storage'daki ara PDF imza/tarama akışı için gerekli.
-        try {
-          const pdfPath = await buildAndUploadRequestPDF({
-            requestId: requestData.id,
-            supabase,
-          });
-          console.log('Approval phase PDF uploaded:', pdfPath);
-        } catch (pdfError) {
-          console.error('Error generating approval phase PDF:', pdfError);
-        }
-
-        // Talep edene "onaylandı" bildirimi gönder
-        await notifyRequestApproved(
-          supabase,
-          requestData.requester_employee_id,
-          requestData.id,
-          workflowName,
-          stampSubject,
-          { decidedByName: approverName, decisionComment: comment }
-        );
-        commentDeliveredTo.add(requestData.requester_employee_id);
-
-        // COMPLETION fazındaki ilk onaycıya bildirim gönder
-        const nextApproval = allApprovals?.find(
-          (a: { status: string; sequence_order: number }) =>
-            a.sequence_order === nextStep && a.status === 'PENDING'
-        );
-
-        if (nextApproval) {
-          const { data: requester } = await supabase
-            .from("employees")
-            .select("first_name, last_name")
-            .eq("id", requestData.requester_employee_id)
-            .single();
-
-          const requesterName = requester
-            ? `${requester.first_name} ${requester.last_name}`
-            : "Bir çalışan";
-
-          await notifyApprover(
-            supabase,
-            nextApproval.approver_employee_id,
-            requesterName,
-            requestData.id,
-            workflowName,
-            stampSubject
-          );
-        }
-
+        outcome = { kind: 'ENTERED_COMPLETION', nextApproverEmployeeId };
       } else if (isCompletionFinished) {
-        // ================================================================
         // V4: COMPLETION fazı da tamamlandı — süreç tamamen bitti
-        // ================================================================
         console.log('COMPLETION phase finished. Request fully completed:', requestData.id);
 
         await serviceDb
@@ -1133,70 +832,9 @@ export async function PATCH(
           })
           .eq("id", requestData.id);
 
-        // Final PDF oluştur (gerçekleşen tarihler dolu, üzerine yazar)
-        // COMPLETION fazında ykb_signed_pdf adımı varsa: asistanın yüklediği imzalı
-        // tarama zaten pdf_path'e yazıldı; burada otomatik PDF üretirsek o taramayı
-        // eziyor olurduk → atla.
-        if (!hasSignedPdfCompletionStep) {
-          // buildAndUploadRequestPDF: generate + merge + Storage upload + pdf_path UPDATE
-          // + fire-and-forget SharePoint sync.
-          try {
-            const pdfPath = await buildAndUploadRequestPDF({
-              requestId: requestData.id,
-              supabase,
-            });
-            console.log('Final PDF uploaded:', pdfPath);
-          } catch (pdfError) {
-            console.error('Error generating final PDF:', pdfError);
-          }
-        } else {
-          // ykb_signed_pdf adımı: pdf_path'te asistanın yüklediği ıslak imzalı
-          // tarama duruyor. Taslağı yeniden üretmek yerine O TARAMAYI arşivle
-          // ("ilk taslak değil, imzalı son belge arşivlenir"). pdf_path taze
-          // okunur — tarama önceki bir karar adımında yazılmış olabilir.
-          const signedPdfRequestId = requestData.id;
-          after(async () => {
-            try {
-              const admin = createServiceRoleClient();
-              const { data: reqRow } = await admin
-                .from("requests")
-                .select("pdf_path")
-                .eq("id", signedPdfRequestId)
-                .maybeSingle();
-
-              if (reqRow?.pdf_path) {
-                await enqueueSharePointSyncFromStorage({
-                  requestId: signedPdfRequestId,
-                  supabasePdfPath: reqRow.pdf_path,
-                });
-              } else {
-                console.warn(
-                  '[approvals] imzalı tarama arşivlenemedi — pdf_path boş:',
-                  signedPdfRequestId
-                );
-              }
-            } catch (err) {
-              console.error('[sharepoint-enqueue signed-pdf]', err);
-            }
-          });
-        }
-
-        // Talep edene "tamamlandı" bildirimi gönder
-        await notifyRequestApproved(
-          supabase,
-          requestData.requester_employee_id,
-          requestData.id,
-          workflowName,
-          stampSubject,
-          { decidedByName: approverName, decisionComment: comment }
-        );
-        commentDeliveredTo.add(requestData.requester_employee_id);
-
+        outcome = { kind: 'COMPLETION_FINISHED', hasSignedPdfStep: hasSignedPdfCompletionStep };
       } else {
-        // ================================================================
         // Henüz bitmedi — sonraki PENDING adıma geç
-        // Hem mevcut süreçler hem yeni süreçler bu bloğu kullanır
-        // ================================================================
         await serviceDb
           .from("requests")
           .update({
@@ -1204,62 +842,27 @@ export async function PATCH(
           })
           .eq("id", requestData.id);
 
-        // Sonraki onaycıya bildirim gönder
-        const nextApproval = allApprovals?.find(
-          (a: { status: string; sequence_order: number }) =>
-            a.sequence_order === nextStep && a.status === 'PENDING'
-        );
-
-        console.log("Found next approval for sequence", nextStep, ":", nextApproval);
-
-        if (nextApproval) {
-          // Talep edenin adını al
-          const { data: requester } = await supabase
-            .from("employees")
-            .select("first_name, last_name")
-            .eq("id", requestData.requester_employee_id)
-            .single();
-
-          const requesterName = requester
-            ? `${requester.first_name} ${requester.last_name}`
-            : "Bir çalışan";
-
-          await notifyApprover(
-            supabase,
-            nextApproval.approver_employee_id,
-            requesterName,
-            requestData.id,
-            workflowName,
-            stampSubject
-          );
-        }
+        outcome = { kind: 'ADVANCED', nextApproverEmployeeId };
       }
     }
 
-    // @mention: karar kaydedildi; anmalar yanıt döndükten sonra işlenir
-    if (comment?.trim()) {
-      scheduleMentions({
-        requestId: requestData.id,
-        approvalId: id,
-        source: 'DECISION',
-        note: comment,
-        mentionedEmployeeIds: mentionParse.ids,
-        actorEmployeeId: appUser.employee_id,
-        actorName: approverName,
-        workflowName,
-        contextLabel: mentionContextLabel('DECISION', decision),
-        alreadyNotifiedEmployeeIds: [...commentDeliveredTo],
-      });
-    }
+    // 6. Yan etkiler yanıttan sonra: PDF / kaşe → bildirim + e-posta → @anma
+    schedulePostDecisionEffects({
+      outcome,
+      decision,
+      approvalId: id,
+      requestId: requestData.id,
+      requesterEmployeeId: requestData.requester_employee_id,
+      workflowDefinitionId: requestData.workflow_definition_id,
+      actorEmployeeId: appUser.employee_id,
+      onBehalfOfEmployeeId: acting.isDelegate ? acting.onBehalfOfEmployeeId ?? null : null,
+      comment,
+      mentionedEmployeeIds: mentionParse.ids,
+      signatureDataUrl: signature_data_url,
+    });
 
-    // 6. Güncellenmiş approval'ı döndür
-    const { data: updatedApproval } = await supabase
-      .from("request_approvals")
-      .select("*")
-      .eq("id", id)
-      .single();
-
-    return NextResponse.json(updatedApproval);
+    // 7. Güncellenmiş approval'ı döndür
+    return NextResponse.json(updatedApprovalRows[0]);
   } catch (error) {
     console.error("Unexpected error:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
