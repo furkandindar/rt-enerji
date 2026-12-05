@@ -1,10 +1,10 @@
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
 import {
-  DELEGATION_ALLOWED_WORKFLOW_CODES,
   DELEGATION_SELECT,
+  groupDelegationRows,
   isDelegationAllowedWorkflow,
-  withIsCurrent,
+  type DelegationDbRow,
 } from "@/lib/workflow/delegation";
 import { notifyDelegationAssigned } from "@/lib/workflow/notification-service";
 import { getUserAccess } from "@/lib/auth/access";
@@ -14,7 +14,12 @@ import { can } from "@/lib/auth/permissions";
 //
 // GET  /api/delegations            → kendi vekaletleri (delegator VEYA delegate olduğu)
 // GET  /api/delegations?scope=all  → delegations.manage_all: tüm vekaletler (RLS bu izne açar)
-// POST /api/delegations            → vekalet tanımla (kendi adına; admin herkes adına)
+// POST /api/delegations            → vekalet tanımla — yalnız delegations.manage_all
+//                                    (Genel Müdür = Admin, Yönetici; REBV-51 kararı)
+//
+// REBV-51: bir vekâlet birden fazla belge türünü kapsar. Her tür ayrı satırdır
+// (yetki süreç bazlı çözülür), aynı kayıttaki satırlar group_id paylaşır; liste
+// grup olarak döner (id = group_id).
 //
 // Yetki son savunma hattı RLS'tedir (approval_delegations_* politikaları);
 // buradaki kontroller temiz hata mesajı içindir.
@@ -57,10 +62,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Vekaletler yüklenemedi" }, { status: 500 });
     }
 
-    const now = new Date();
-    const items = (data ?? []).map((row) =>
-      withIsCurrent(row as unknown as { status: string; starts_at: string; ends_at: string }, now)
-    );
+    const items = groupDelegationRows((data ?? []) as unknown as DelegationDbRow[]);
 
     return NextResponse.json({
       items,
@@ -87,25 +89,27 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "User not linked to employee" }, { status: 400 });
     }
 
+    // REBV-51: vekâleti yalnız Genel Müdür + admin tanımlar (RLS insert politikası da aynı)
+    if (!can(appUser, "delegations.manage_all")) {
+      return NextResponse.json(
+        { error: "Vekalet tanımlama yetkiniz yok" },
+        { status: 403 }
+      );
+    }
+
     const body = (await request.json().catch(() => ({}))) as {
       delegate_employee_id?: string;
       delegator_employee_id?: string;
+      workflow_codes?: string[];
+      /** Eski istemci (tek tür) */
       workflow_code?: string;
       starts_at?: string;
       ends_at?: string;
       reason?: string;
     };
 
-    const canManageAll = can(appUser, "delegations.manage_all");
-
-    // 1) Delegator: varsayılan kendisi; başkası adına yalnız admin
+    // 1) Delegator: varsayılan kendisi; yetkili herkes adına tanımlayabilir
     const delegatorEmployeeId = body.delegator_employee_id || appUser.employee_id;
-    if (delegatorEmployeeId !== appUser.employee_id && !canManageAll) {
-      return NextResponse.json(
-        { error: "Başkası adına vekalet tanımlamak için yönetici yetkisi gerekir" },
-        { status: 403 }
-      );
-    }
 
     // 2) Vekil
     const delegateEmployeeId = body.delegate_employee_id?.trim();
@@ -116,25 +120,36 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Kişi kendisini vekil olarak tanımlayamaz" }, { status: 400 });
     }
 
-    // 3) Süreç (karar 8: sabit liste)
-    const workflowCode = body.workflow_code || DELEGATION_ALLOWED_WORKFLOW_CODES[0];
-    if (!isDelegationAllowedWorkflow(workflowCode)) {
+    // 3) Belge türleri (REBV-51: çoklu; İK onay formları hariç)
+    const requestedCodes = [
+      ...new Set(
+        (Array.isArray(body.workflow_codes) ? body.workflow_codes : body.workflow_code ? [body.workflow_code] : [])
+          .filter((c): c is string => typeof c === "string" && c.trim().length > 0)
+          .map((c) => c.trim())
+      ),
+    ];
+    if (requestedCodes.length === 0) {
+      return NextResponse.json({ error: "En az bir belge türü seçin" }, { status: 400 });
+    }
+    const blocked = requestedCodes.filter((c) => !isDelegationAllowedWorkflow(c));
+    if (blocked.length > 0) {
       return NextResponse.json(
-        { error: "Bu süreç için vekalet tanımlanamaz" },
+        { error: "Seçilen belge türlerinden bazıları vekalete kapalıdır" },
         { status: 400 }
       );
     }
 
-    const { data: workflow } = await supabase
+    const { data: workflowRows } = await supabase
       .from("workflow_definitions")
       .select("id, code, name")
-      .eq("code", workflowCode)
-      .eq("is_active", true)
-      .maybeSingle();
+      .in("code", requestedCodes)
+      .eq("is_active", true);
 
-    if (!workflow) {
-      return NextResponse.json({ error: "Süreç bulunamadı" }, { status: 400 });
+    const workflows = (workflowRows ?? []) as { id: string; code: string; name: string }[];
+    if (workflows.length !== requestedCodes.length) {
+      return NextResponse.json({ error: "Belge türü bulunamadı" }, { status: 400 });
     }
+    workflows.sort((a, b) => a.name.localeCompare(b.name, "tr"));
 
     // 4) Tarihler (ISO/timestamptz; UI Europe/Istanbul girişini lib/timezone ile çevirir)
     const startsAt = body.starts_at ? new Date(body.starts_at) : null;
@@ -173,25 +188,55 @@ export async function POST(request: Request) {
       );
     }
 
-    // 6) Kaydet (kullanıcı bağlamı → RLS insert politikası da doğrular)
-    const { data: created, error: insertError } = await supabase
+    // 6a) Çakışma: aynı kişinin aynı türde, kesişen tarihli aktif vekaleti var mı?
+    //     (EXCLUDE constraint son savunma; burada hangi türün çakıştığını söyleyebilmek için)
+    const { data: overlapping } = await supabase
       .from("approval_delegations")
-      .insert({
-        delegator_employee_id: delegatorEmployeeId,
-        delegate_employee_id: delegateEmployeeId,
-        workflow_definition_id: workflow.id,
-        starts_at: startsAt.toISOString(),
-        ends_at: endsAt.toISOString(),
-        reason: body.reason?.trim() || null,
-        created_by_user_id: user.id,
-      })
-      .select(DELEGATION_SELECT)
-      .single();
+      .select("workflow_definition_id")
+      .eq("delegator_employee_id", delegatorEmployeeId)
+      .eq("status", "ACTIVE")
+      .in("workflow_definition_id", workflows.map((w) => w.id))
+      .lt("starts_at", endsAt.toISOString())
+      .gt("ends_at", startsAt.toISOString());
+
+    if (overlapping && overlapping.length > 0) {
+      const clash = new Set(overlapping.map((o) => o.workflow_definition_id));
+      const names = workflows.filter((w) => clash.has(w.id)).map((w) => w.name);
+      return NextResponse.json(
+        {
+          error: `Bu tarih aralığında şu belge türleri için zaten aktif bir vekalet var: ${names.join(", ")}`,
+        },
+        { status: 409 }
+      );
+    }
+
+    // 6b) Kaydet — tek INSERT (atomik), türler aynı group_id'yi paylaşır.
+    //     Kullanıcı bağlamı → RLS insert politikası da doğrular.
+    const groupId = crypto.randomUUID();
+    const { data: createdRows, error: insertError } = await supabase
+      .from("approval_delegations")
+      .insert(
+        workflows.map((workflow) => ({
+          group_id: groupId,
+          delegator_employee_id: delegatorEmployeeId,
+          delegate_employee_id: delegateEmployeeId,
+          workflow_definition_id: workflow.id,
+          starts_at: startsAt.toISOString(),
+          ends_at: endsAt.toISOString(),
+          reason: body.reason?.trim() || null,
+          created_by_user_id: user.id,
+        }))
+      )
+      .select(DELEGATION_SELECT);
+
+    const created = createdRows?.length
+      ? groupDelegationRows(createdRows as unknown as DelegationDbRow[])[0]
+      : null;
 
     if (insertError || !created) {
       if (insertError?.code === PG_EXCLUSION_VIOLATION) {
         return NextResponse.json(
-          { error: "Bu tarih aralığında bu süreç için zaten aktif bir vekalet var" },
+          { error: "Bu tarih aralığında seçilen belge türlerinden biri için zaten aktif bir vekalet var" },
           { status: 409 }
         );
       }
@@ -215,14 +260,17 @@ export async function POST(request: Request) {
       const delegateName = `${delegate.first_name} ${delegate.last_name}`;
 
       // Şu an delegator'ın önünde bekleyen (sırası gelmiş) onay sayısı — vekile bilgi
-      const pendingCount = await countPendingAtTurn(delegatorEmployeeId, workflow.id);
+      const pendingCount = await countPendingAtTurn(
+        delegatorEmployeeId,
+        workflows.map((w) => w.id)
+      );
 
       await notifyDelegationAssigned(supabase, {
         delegateEmployeeId,
         delegatorEmployeeId,
         delegatorName,
         delegateName,
-        workflowName: workflow.name,
+        workflowNames: workflows.map((w) => w.name),
         startsAt: startsAt.toISOString(),
         endsAt: endsAt.toISOString(),
         reason: body.reason?.trim() || null,
@@ -233,10 +281,7 @@ export async function POST(request: Request) {
       console.error("[delegations] notification failed:", notifErr);
     }
 
-    return NextResponse.json(
-      withIsCurrent(created as unknown as { status: string; starts_at: string; ends_at: string }),
-      { status: 201 }
-    );
+    return NextResponse.json(created, { status: 201 });
   } catch (err) {
     console.error("[delegations] POST error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
@@ -244,14 +289,14 @@ export async function POST(request: Request) {
 }
 
 /**
- * Delegator'ın verilen süreçte şu an sırası gelmiş PENDING onay sayısı.
+ * Delegator'ın verilen süreçlerde şu an sırası gelmiş PENDING onay sayısı.
  * Service-role: delegator'ın satırları tanımlayan kişiye (admin değilse) görünmez.
  * "current_step = sequence_order" PostgREST'te ifade edilemediği için JS'te sayılır;
  * hacim tek kişinin bekleyenleri kadar (küçük).
  */
 async function countPendingAtTurn(
   delegatorEmployeeId: string,
-  workflowDefinitionId: string
+  workflowDefinitionIds: string[]
 ): Promise<number> {
   const admin = createServiceRoleClient();
   const { data } = await admin
@@ -261,7 +306,7 @@ async function countPendingAtTurn(
     )
     .eq("approver_employee_id", delegatorEmployeeId)
     .eq("status", "PENDING")
-    .eq("request.workflow_definition_id", workflowDefinitionId);
+    .in("request.workflow_definition_id", workflowDefinitionIds);
 
   return (data ?? []).filter((row) => {
     const r = Array.isArray(row.request) ? row.request[0] : row.request;

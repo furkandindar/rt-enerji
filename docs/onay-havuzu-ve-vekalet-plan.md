@@ -259,3 +259,24 @@ Bölüm 2'deki 7-9 numaralı kararlarla kapandı. Faz B'nin önünde karar bekle
 |---|---|---|---|
 | A ✅ | Finans + muhasebe kapağı completion → `REQUESTER` (config + docs) — uygulandı 2026-09-05 | çok küçük | — |
 | B | Vekalet (B1→B4), kapsam yalnız finans kapağı | büyük | — (A'dan bağımsız); **başlamaya hazır** |
+
+---
+
+## 10. REBV-51 — Belge türü bazlı vekâlet (2026-12-05, CANLI)
+
+Jira REBV-51 (Saadet): Genel Müdür vekâlet vereceği **belge türlerini**, vekili ve başlangıç–bitişi
+kendisi seçer; vekile bilgilendirme e-postası gider; süre bitince / iptalde yetki biter.
+
+Kararlar (Furkan, 2026-12-05):
+- **Kapsam:** tüm aktif süreçler, **İK onay formları hariç** (İşe Giriş / İşten Çıkış Onay — ücret,
+  ekler ve PDF yalnız İK + GM'e açık; vekil göremeden paraf atmış olurdu). Kaşeli belge açık: vekil
+  kendi imzasını çizer, kaşenin altına "X adına vekaleten: Y" yazılır. Karar 8'deki "yalnız finans
+  kapağı" listesinin yerini aldı.
+- **Kim tanımlar:** yalnız `delegations.manage_all` (Genel Müdür = Admin, Yönetici). Karar 4'teki
+  herkese açık self-service kapatıldı (RLS insert politikası da öyle).
+
+Uygulama: belge türü başına satır modeli korundu (yetki fonksiyonları değişmedi); aynı kayıttaki
+satırlar `group_id` paylaşır. Testte bulunan Faz B açıkları da kapatıldı: form detay tabloları ve
+`request_attachments` RLS'i vekili tanımıyordu; PDF / ek / kaşe-orijinal rotaları birebir onaycı
+karşılaştırıyordu; "Vekaleten" etiketi yalnız iki kapak şablonundaydı. SQL:
+`sql/feature_rebv51_delegation_multi_type.sql`, `sql/feature_rebv51_delegate_detail_rls.sql`.

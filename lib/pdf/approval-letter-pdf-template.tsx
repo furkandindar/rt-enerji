@@ -3,6 +3,7 @@ import { Document, Page, Text, View, StyleSheet, Font, Image } from '@react-pdf/
 import { format } from 'date-fns';
 import { SignatureFont } from '@/lib/signature/types';
 import type { PdfApproval, PdfRequest, PdfRequester, SignatureInfo } from './types';
+import { withOnBehalfNote } from './on-behalf-note';
 import path from 'path';
 import { isHtmlContent, renderHtmlContent } from './html-to-pdf-content';
 
@@ -127,7 +128,7 @@ export const ApprovalLetterPDFTemplate: React.FC<ApprovalLetterPDFTemplateProps>
     }
     const sig = signatures[employeeId];
     if (sig) {
-      return <Text style={[styles.signatureText, { fontFamily: signatureFontMap[sig.font] }]}>{sig.text}</Text>;
+      return withOnBehalfNote(<Text style={[styles.signatureText, { fontFamily: signatureFontMap[sig.font] }]}>{sig.text}</Text>, sig);
     }
     return <Text style={styles.signaturePending}>İmza</Text>;
   };

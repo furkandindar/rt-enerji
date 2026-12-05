@@ -1,4 +1,5 @@
 import type { createClient } from "@/lib/supabase/server";
+import { hasApproverAccessToRequest } from "@/lib/workflow/delegation";
 
 type ServerClient = Awaited<ReturnType<typeof createClient>>;
 
@@ -68,7 +69,7 @@ export async function validateAttachmentUpload(
     };
   }
 
-  // Yetki - talep sahibi veya bekleyen onaycı mı?
+  // Yetki - talep sahibi veya bekleyen onaycı (ya da aktif vekili, REBV-51) mı?
   const { data: requestData } = await supabase
     .from("requests")
     .select("requester_employee_id")
@@ -78,14 +79,9 @@ export async function validateAttachmentUpload(
   const isRequester = requestData?.requester_employee_id === employeeId;
 
   if (!isRequester) {
-    const { data: approval } = await supabase
-      .from("request_approvals")
-      .select("id")
-      .eq("request_id", requestId)
-      .eq("approver_employee_id", employeeId)
-      .eq("status", "PENDING");
+    const canUpload = await hasApproverAccessToRequest(employeeId, requestId, { pendingOnly: true });
 
-    if (!approval || approval.length === 0) {
+    if (!canUpload) {
       return { ok: false, status: 403, error: "Bu talep için dosya yükleme yetkiniz yok" };
     }
   }

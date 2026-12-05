@@ -1,10 +1,10 @@
 import { createClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
-import { DELEGATION_ALLOWED_WORKFLOW_CODES } from "@/lib/workflow/delegation";
+import { DELEGATION_EXCLUDED_WORKFLOW_CODES } from "@/lib/workflow/delegation";
 import { getUserAccess } from "@/lib/auth/access";
 
 // GET /api/delegations/options — vekalet formu seçenekleri. Faz B / B2.
-//   workflows: vekalete açık süreçler (karar 8: şimdilik tek)
+//   workflows: vekalete açık belge türleri = aktif süreçler − İK onay formları (REBV-51)
 //   employees: vekil adayları = ACTIVE + uygulama hesabı olan çalışanlar (kendisi hariç)
 export async function GET() {
   try {
@@ -24,7 +24,7 @@ export async function GET() {
       supabase
         .from("workflow_definitions")
         .select("id, code, name")
-        .in("code", [...DELEGATION_ALLOWED_WORKFLOW_CODES])
+        .not("code", "in", `(${DELEGATION_EXCLUDED_WORKFLOW_CODES.join(",")})`)
         .eq("is_active", true)
         .order("name"),
       supabase.from("app_users").select("employee_id").not("employee_id", "is", null),

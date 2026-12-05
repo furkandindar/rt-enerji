@@ -3,6 +3,7 @@ import { Document, Page, Text, View, StyleSheet, Font, Image } from '@react-pdf/
 import { format } from 'date-fns';
 import { SignatureFont } from '@/lib/signature/types';
 import type { PdfApproval, PdfRequest, PdfRequester, SignatureInfo } from './types';
+import { withOnBehalfNote } from './on-behalf-note';
 import path from 'path';
 
 const getLogoPath = () => {
@@ -102,7 +103,7 @@ export const RequestFormPDFTemplate: React.FC<RequestFormPDFTemplateProps> = ({
       return <Text style={{ fontSize: 9, fontWeight: 700, color: '#DC2626' }}>Reddedildi</Text>;
     }
     const sig = signatures[employeeId];
-    if (sig) return <Text style={[styles.signatureText, { fontFamily: signatureFontMap[sig.font] }]}>{sig.text}</Text>;
+    if (sig) return withOnBehalfNote(<Text style={[styles.signatureText, { fontFamily: signatureFontMap[sig.font] }]}>{sig.text}</Text>, sig);
     return <Text style={styles.signatureStatus}>İmza</Text>;
   };
 

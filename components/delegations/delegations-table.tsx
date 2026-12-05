@@ -101,7 +101,7 @@ export function DelegationsTable({
             <TableRow>
               <TableHead>Adına</TableHead>
               <TableHead>Vekil</TableHead>
-              <TableHead>Süreç</TableHead>
+              <TableHead>Belge türleri</TableHead>
               <TableHead>Başlangıç</TableHead>
               <TableHead>Bitiş</TableHead>
               <TableHead>Durum</TableHead>
@@ -123,7 +123,19 @@ export function DelegationsTable({
                     {personName(row.delegate)}
                     {isMeDelegate && <span className="ml-1 text-xs text-muted-foreground">(siz)</span>}
                   </TableCell>
-                  <TableCell>{row.workflow_definition?.name ?? "-"}</TableCell>
+                  <TableCell className="min-w-[180px]">
+                    {row.workflows.length === 0 ? (
+                      "-"
+                    ) : (
+                      <div className="flex max-w-[320px] flex-wrap gap-1">
+                        {row.workflows.map((w) => (
+                          <Badge key={w.id} variant="outline" className="font-normal">
+                            {w.name}
+                          </Badge>
+                        ))}
+                      </div>
+                    )}
+                  </TableCell>
                   <TableCell className="whitespace-nowrap text-muted-foreground">
                     {formatTrDateTime(row.starts_at)}
                   </TableCell>
@@ -166,7 +178,7 @@ export function DelegationsTable({
             <DialogTitle>Vekaleti iptal et</DialogTitle>
             <DialogDescription>
               {pendingCancel
-                ? `${personName(pendingCancel.delegate)} için tanımlı vekalet iptal edilecek. Vekil, bu andan itibaren ${personName(pendingCancel.delegator)} adına işlem yapamaz.`
+                ? `${personName(pendingCancel.delegate)} için tanımlı vekalet (${pendingCancel.workflows.length} belge türü) iptal edilecek. Vekil, bu andan itibaren ${personName(pendingCancel.delegator)} adına işlem yapamaz.`
                 : ""}
             </DialogDescription>
           </DialogHeader>

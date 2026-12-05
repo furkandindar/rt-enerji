@@ -4,6 +4,7 @@ import { format } from 'date-fns';
 import { formatTrDate } from '@/lib/timezone';
 import { SignatureFont } from '@/lib/signature/types';
 import type { PdfApproval, PdfRequester, SignatureInfo } from './types';
+import { withOnBehalfNote } from './on-behalf-note';
 import {
   bagEntries,
   deriveMatrixTotals,
@@ -217,8 +218,9 @@ const renderSig = (
   if (!employeeId) return <Text style={styles.signaturePending}>İmza</Text>;
   const sig = signatures?.[employeeId];
   if (sig) {
-    return (
-      <Text style={[styles.signatureText, { fontFamily: signatureFontMap[sig.font] }]}>{sig.text}</Text>
+    return withOnBehalfNote(
+      <Text style={[styles.signatureText, { fontFamily: signatureFontMap[sig.font] }]}>{sig.text}</Text>,
+      sig
     );
   }
   return <Text style={styles.signaturePending}>İmza</Text>;

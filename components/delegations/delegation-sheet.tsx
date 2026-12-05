@@ -1,10 +1,11 @@
 "use client";
 
-// Vekalet tanımlama formu (Faz B / B3).
-// mode="self": kişi kendi adına vekil tanımlar (profil sayfası).
-// mode="admin": delegations.manage_all (Admin, Yönetici) herkes adına tanımlar (Vekaletler sayfası).
-// Kapsam (karar 8): bu aşamada yalnız Finans Onay Kapağı — süreç seçici yok,
-// bilgi metni var; /api/delegations/options tek süreç döner.
+// Vekalet tanımlama formu (Faz B / B3, REBV-51).
+// Yalnız delegations.manage_all (Genel Müdür = Admin, Yönetici) açabilir.
+// mode="self": kendi adına vekil tanımlar (profil sayfası).
+// mode="admin": herkes adına tanımlar (Vekaletler sayfası).
+// Belge türleri çoklu seçilir (/api/delegations/options: aktif süreçler − İK onay formları);
+// seçilen türler tek vekâlet olarak kaydedilir (group_id).
 
 import { useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
@@ -13,6 +14,7 @@ import * as z from "zod";
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -47,7 +49,7 @@ const formSchema = z
   .object({
     delegator_employee_id: z.string().optional(),
     delegate_employee_id: z.string().min(1, "Vekil seçimi zorunludur"),
-    workflow_code: z.string().min(1),
+    workflow_codes: z.array(z.string()).min(1, "En az bir belge türü seçin"),
     starts_at: z.string().min(1, "Başlangıç zorunludur"),
     ends_at: z.string().min(1, "Bitiş zorunludur"),
     reason: z.string().max(500, "En fazla 500 karakter").optional(),
@@ -101,7 +103,7 @@ export function DelegationSheet({ mode, trigger, onCreated }: DelegationSheetPro
     defaultValues: {
       delegator_employee_id: "",
       delegate_employee_id: "",
-      workflow_code: "",
+      workflow_codes: [],
       reason: "",
       ...defaultRange(),
     },
@@ -119,7 +121,6 @@ export function DelegationSheet({ mode, trigger, onCreated }: DelegationSheetPro
         const wfs: OptionWorkflow[] = data.workflows || [];
         setEmployees(emps);
         setWorkflows(wfs);
-        if (wfs[0]) form.setValue("workflow_code", wfs[0].code);
       })
       .catch((err) => {
         console.error("[delegation-sheet] options failed:", err);
@@ -131,7 +132,7 @@ export function DelegationSheet({ mode, trigger, onCreated }: DelegationSheetPro
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [open]);
 
   // Admin modunda "adına" listesi: adaylar + kendisi (options kendisini hariç tutar)
@@ -159,7 +160,8 @@ export function DelegationSheet({ mode, trigger, onCreated }: DelegationSheetPro
     return employees.filter((e) => e.id !== excludeId);
   }, [employees, mode, selectedDelegator, user?.employeeId]);
 
-  const workflowName = workflows[0]?.name ?? "Finans Onay Kapağı";
+  const selectedCodes = form.watch("workflow_codes");
+  const allSelected = workflows.length > 0 && selectedCodes.length === workflows.length;
 
   const onSubmit = async (values: FormValues) => {
     setIsSubmitting(true);
@@ -171,7 +173,7 @@ export function DelegationSheet({ mode, trigger, onCreated }: DelegationSheetPro
           delegator_employee_id:
             mode === "admin" && values.delegator_employee_id ? values.delegator_employee_id : undefined,
           delegate_employee_id: values.delegate_employee_id,
-          workflow_code: values.workflow_code,
+          workflow_codes: values.workflow_codes,
           starts_at: istanbulInputToTimestamptz(values.starts_at),
           ends_at: istanbulInputToTimestamptz(values.ends_at),
           reason: values.reason?.trim() || undefined,
@@ -186,7 +188,7 @@ export function DelegationSheet({ mode, trigger, onCreated }: DelegationSheetPro
       form.reset({
         delegator_employee_id: "",
         delegate_employee_id: "",
-        workflow_code: values.workflow_code,
+        workflow_codes: [],
         reason: "",
         ...defaultRange(),
       });
@@ -207,7 +209,7 @@ export function DelegationSheet({ mode, trigger, onCreated }: DelegationSheetPro
           <SheetDescription>
             {mode === "admin"
               ? "Seçilen kişi adına, belirtilen tarih aralığında vekil tanımlayın."
-              : "İzinli olduğunuz dönemde onaylarınızı sizin adınıza kim işleyecek?"}
+              : "İzinli olduğunuz dönemde, seçtiğiniz belge türlerinde onaylarınızı sizin adınıza kim verecek?"}
           </SheetDescription>
         </SheetHeader>
 
@@ -270,13 +272,63 @@ export function DelegationSheet({ mode, trigger, onCreated }: DelegationSheetPro
               )}
             />
 
-            <div className="rounded-md border bg-muted/40 p-3 text-sm">
-              <p className="font-medium">Kapsam: {workflowName}</p>
-              <p className="text-muted-foreground">
-                Vekil, bu süreçte sizin adınıza onay verebilir, revize isteyebilir ve YKB imzalı taramayı
-                yükleyebilir. Diğer süreçler bu aşamada vekalete kapalıdır.
-              </p>
-            </div>
+            <FormField
+              control={form.control}
+              name="workflow_codes"
+              render={({ field }) => (
+                <FormItem>
+                  <div className="flex items-center justify-between gap-2">
+                    <FormLabel>Belge türleri</FormLabel>
+                    {workflows.length > 0 && (
+                      <Button
+                        type="button"
+                        variant="link"
+                        size="sm"
+                        className="h-auto p-0"
+                        onClick={() =>
+                          field.onChange(allSelected ? [] : workflows.map((w) => w.code))
+                        }
+                      >
+                        {allSelected ? "Seçimi temizle" : "Tümünü seç"}
+                      </Button>
+                    )}
+                  </div>
+                  <div className="max-h-64 overflow-y-auto rounded-md border p-2">
+                    {isLoadingOptions ? (
+                      <p className="p-2 text-sm text-muted-foreground">Yükleniyor...</p>
+                    ) : (
+                      workflows.map((w) => {
+                        const checked = field.value.includes(w.code);
+                        return (
+                          <label
+                            key={w.code}
+                            className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-muted/60"
+                          >
+                            <Checkbox
+                              checked={checked}
+                              onCheckedChange={(v) =>
+                                field.onChange(
+                                  v === true
+                                    ? [...field.value, w.code]
+                                    : field.value.filter((c) => c !== w.code)
+                                )
+                              }
+                            />
+                            {w.name}
+                          </label>
+                        );
+                      })
+                    )}
+                  </div>
+                  <FormDescription>
+                    Vekil yalnız seçilen türlerde ve belirtilen süre boyunca onay verebilir, revize
+                    isteyebilir ve adıma düşen dosyaları yükleyebilir; kendi imzasını atar, kayıtlarda
+                    &quot;vekaleten&quot; görünür. İK onay formları (ücret bilgisi) vekalete kapalıdır.
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <FormField

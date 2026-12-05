@@ -315,6 +315,15 @@ async function buildStampedPdf(db: SupabaseClient, p: PostDecisionParams): Promi
   const gmSignatureText =
     gmEmployee?.signature_text || (gmEmployee ? `${gmEmployee.first_name} ${gmEmployee.last_name}` : undefined);
 
+  // Vekaleten kaşe (REBV-51): imza vekilindir; kaşenin altına kimin adına kimin
+  // imzaladığı yazılır (diğer PDF'lerdeki "Vekaleten: <vekil>" notunun karşılığı).
+  let onBehalfNote: string | undefined;
+  if (p.onBehalfOfEmployeeId) {
+    const delegatorName = (await getEmployeeFullName(db, p.onBehalfOfEmployeeId)) ?? "Onaycı";
+    const actorName = gmEmployee ? `${gmEmployee.first_name} ${gmEmployee.last_name}`.trim() : "vekil";
+    onBehalfNote = `${delegatorName} adına vekaleten: ${actorName}`;
+  }
+
   const stampedPdfBuffer = await stampPDF({
     originalPdfPath: stampRequest.original_pdf_path,
     stampImagePath: stampRequest.stamp.image_path,
@@ -328,6 +337,7 @@ async function buildStampedPdf(db: SupabaseClient, p: PostDecisionParams): Promi
     signatureText: gmSignatureText,
     signatureFont: gmEmployee?.signature_font || undefined,
     signatureImageDataUrl: p.signatureDataUrl,
+    onBehalfNote,
   });
 
   const now = new Date();

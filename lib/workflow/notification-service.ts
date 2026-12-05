@@ -653,7 +653,8 @@ export interface DelegationAssignedInfo {
   delegatorEmployeeId: string;
   delegatorName: string;
   delegateName: string;
-  workflowName: string;
+  /** REBV-51: vekâletin kapsadığı belge türleri (süreç adları) */
+  workflowNames: string[];
   startsAt: string; // ISO (UTC)
   endsAt: string;   // ISO (UTC)
   reason?: string | null;
@@ -672,6 +673,7 @@ export async function notifyDelegationAssigned(
 ): Promise<void> {
   const type: NotificationType = 'DELEGATION_ASSIGNED';
   const range = `${formatTrDateTime(info.startsAt)} – ${formatTrDateTime(info.endsAt)}`;
+  const scope = describeDelegationScope(info.workflowNames);
 
   const delegate = await getUserInfoByEmployeeId(supabase, info.delegateEmployeeId);
   if (delegate) {
@@ -679,7 +681,7 @@ export async function notifyDelegationAssigned(
       ? ` Şu an sırası gelmiş ${info.pendingCount} bekleyen onay var.`
       : '';
     const title = 'Vekil Olarak Tanımlandınız';
-    const message = `${info.delegatorName} sizi ${range} tarihleri arasında "${info.workflowName}" süreci için vekil olarak tanımladı.${pendingLine}`;
+    const message = `${info.delegatorName} sizi ${range} tarihleri arasında ${scope} için vekil olarak tanımladı. Bu belgelerde ${info.delegatorName} adına onay verebilirsiniz; işlemler "vekaleten" olarak kaydedilir.${pendingLine}`;
 
     await createNotification(supabase, { userId: delegate.id, title, message, type });
 
@@ -691,8 +693,8 @@ export async function notifyDelegationAssigned(
         type,
         recipientName: delegate.fullName ?? undefined,
         details: [
-          { label: 'Adına', value: info.delegatorName },
-          { label: 'Süreç', value: info.workflowName },
+          { label: 'Vekalet veren', value: info.delegatorName },
+          { label: 'Belge türleri', value: info.workflowNames.join(', ') },
           { label: 'Başlangıç', value: formatTrDateTime(info.startsAt) },
           { label: 'Bitiş', value: formatTrDateTime(info.endsAt) },
           ...(info.reason ? [{ label: 'Gerekçe', value: info.reason }] : []),
@@ -707,7 +709,7 @@ export async function notifyDelegationAssigned(
     const delegator = await getUserInfoByEmployeeId(supabase, info.delegatorEmployeeId);
     if (delegator) {
       const title = 'Adınıza Vekalet Tanımlandı';
-      const message = `${range} tarihleri arasında "${info.workflowName}" süreci için ${info.delegateName} adınıza vekil olarak tanımlandı.`;
+      const message = `${range} tarihleri arasında ${scope} için ${info.delegateName} adınıza vekil olarak tanımlandı.`;
       await createNotification(supabase, { userId: delegator.id, title, message, type });
       if (delegator.email) {
         await sendNotificationEmail({
@@ -727,7 +729,7 @@ export async function notifyDelegationAssigned(
 export interface DelegationCancelledInfo {
   delegateEmployeeId: string;
   delegatorName: string;
-  workflowName: string;
+  workflowNames: string[];
   /** true: iptal edildi; false: bitiş tarihi erkene çekildi */
   cancelled: boolean;
   newEndsAt?: string | null;
@@ -743,9 +745,10 @@ export async function notifyDelegationCancelled(
 
   const type: NotificationType = 'DELEGATION_CANCELLED';
   const title = info.cancelled ? 'Vekalet İptal Edildi' : 'Vekalet Süresi Kısaltıldı';
+  const scope = describeDelegationScope(info.workflowNames);
   const message = info.cancelled
-    ? `${info.delegatorName} adına "${info.workflowName}" süreci için tanımlı vekaletiniz iptal edildi.`
-    : `${info.delegatorName} adına "${info.workflowName}" süreci için vekaletinizin bitişi ${formatTrDateTime(info.newEndsAt)} olarak güncellendi.`;
+    ? `${info.delegatorName} adına ${scope} için tanımlı vekaletiniz iptal edildi.`
+    : `${info.delegatorName} adına ${scope} için vekaletinizin bitişi ${formatTrDateTime(info.newEndsAt)} olarak güncellendi.`;
 
   await createNotification(supabase, { userId: delegate.id, title, message, type });
 
@@ -756,8 +759,20 @@ export async function notifyDelegationCancelled(
       message,
       type,
       recipientName: delegate.fullName ?? undefined,
+      details: [{ label: 'Belge türleri', value: info.workflowNames.join(', ') }],
       ctaPath: '/profile',
       ctaLabel: 'Vekaletlerimi Gör',
     });
   }
+}
+
+/** Bildirim metni: 1–3 tür adıyla, fazlası sayıyla (tam liste e-posta detayında). */
+function describeDelegationScope(names: string[]): string {
+  if (names.length === 0) return 'seçilen belge türleri';
+  if (names.length === 1) return `"${names[0]}" belge türü`;
+  if (names.length <= 3) {
+    const quoted = names.map((n) => `"${n}"`);
+    return `${quoted.slice(0, -1).join(', ')} ve ${quoted[quoted.length - 1]} belge türleri`;
+  }
+  return `${names.length} belge türü`;
 }

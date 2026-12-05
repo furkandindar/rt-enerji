@@ -3,6 +3,7 @@ import { Document, Page, Text, View, StyleSheet, Font, Image } from '@react-pdf/
 import { formatTrDate, formatTrDateTime } from '@/lib/timezone';
 import { SignatureFont } from '@/lib/signature/types';
 import type { PdfApproval, PdfRequest, PdfRequester, SignatureInfo } from './types';
+import { withOnBehalfNote } from './on-behalf-note';
 import { LEAVE_WAGE_INFO_TEXT, LEAVE_WAGE_LABEL, formatLeaveWage, type LeaveCompensationView } from '@/lib/leave/compensation-shared';
 import path from 'path';
 
@@ -341,10 +342,11 @@ export const RequestPDFTemplate: React.FC<RequestPDFTemplateProps> = ({
     }
     const sig = signatures[employeeId];
     if (sig) {
-      return (
+      return withOnBehalfNote(
         <Text style={[styles.signatureText, { fontFamily: signatureFontMap[sig.font] }]}>
           {sig.text}
-        </Text>
+        </Text>,
+        sig
       );
     }
     return <Text style={styles.signatureStatus}>İmza</Text>;

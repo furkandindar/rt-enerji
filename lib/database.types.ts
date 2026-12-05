@@ -243,6 +243,7 @@ export type Database = {
           delegate_employee_id: string
           delegator_employee_id: string
           ends_at: string
+          group_id: string
           id: string
           leave_request_id: string | null
           reason: string | null
@@ -259,6 +260,7 @@ export type Database = {
           delegate_employee_id: string
           delegator_employee_id: string
           ends_at: string
+          group_id?: string
           id?: string
           leave_request_id?: string | null
           reason?: string | null
@@ -275,6 +277,7 @@ export type Database = {
           delegate_employee_id?: string
           delegator_employee_id?: string
           ends_at?: string
+          group_id?: string
           id?: string
           leave_request_id?: string | null
           reason?: string | null

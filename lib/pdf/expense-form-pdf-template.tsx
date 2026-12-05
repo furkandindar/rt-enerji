@@ -4,6 +4,7 @@ import { format } from 'date-fns';
 import { formatTrDate } from '@/lib/timezone';
 import { SignatureFont } from '@/lib/signature/types';
 import type { PdfApproval, PdfRequest, PdfRequester, SignatureInfo } from './types';
+import { withOnBehalfNote } from './on-behalf-note';
 import path from 'path';
 
 const getLogoPath = () => path.join(process.cwd(), 'public', 'logo.png');
@@ -210,13 +211,14 @@ export const ExpenseFormPDFTemplate: React.FC<ExpenseFormPDFTemplateProps> = ({
     }
     const sig = signatures[employeeId];
     if (sig) {
-      return (
+      return withOnBehalfNote(
         <Text
           style={[styles.signatureText, { fontFamily: signatureFontMap[sig.font] }, compact ? { fontSize: 11 } : {}]}
           hyphenationCallback={noHyphenation}
         >
           {sig.text}
-        </Text>
+        </Text>,
+        sig
       );
     }
     return <Text style={styles.signaturePending}>İmza</Text>;

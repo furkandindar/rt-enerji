@@ -3,6 +3,7 @@ import { Document, Page, Text, View, StyleSheet, Font, Image } from '@react-pdf/
 import { formatTrDate, formatTrDateTime } from '@/lib/timezone';
 import { SignatureFont } from '@/lib/signature/types';
 import type { PdfApproval, PdfRequest, PdfRequester, SignatureInfo } from './types';
+import { withOnBehalfNote } from './on-behalf-note';
 import path from 'path';
 
 const getLogoPath = () => {
@@ -119,7 +120,7 @@ export const TravelAssignmentPDFTemplate: React.FC<TravelAssignmentPDFTemplatePr
     }
     const sig = signatures[employeeId];
     if (sig) {
-      return <Text style={[styles.signatureText, { fontFamily: signatureFontMap[sig.font] }]}>{sig.text}</Text>;
+      return withOnBehalfNote(<Text style={[styles.signatureText, { fontFamily: signatureFontMap[sig.font] }]}>{sig.text}</Text>, sig);
     }
     return <Text style={styles.signatureStatus}>İmza</Text>;
   };

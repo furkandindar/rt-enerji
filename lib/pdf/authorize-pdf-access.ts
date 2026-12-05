@@ -4,6 +4,7 @@ import { isDepartmentViewer, isUnitManagerViewer } from "@/lib/workflow/workflow
 import { getRequestContentAccess, RESTRICTED_CONTENT_MESSAGE } from "@/lib/workflow/content-access";
 import { getUserAccess } from "@/lib/auth/access";
 import { can } from "@/lib/auth/permissions";
+import { hasApproverAccessToRequest } from "@/lib/workflow/delegation";
 
 // PDF endpoint'lerinin (indir / önizle / anlık önizle) ortak yetki kontrolü.
 // Kural: talep sahibi, onaycılardan biri, requests.view_all (Admin), kısıtlı
@@ -88,10 +89,14 @@ export async function authorizePdfAccess(
   // kısıtlı workflow'da departman görünürlüğü olan kullanıcı veya Müdür görebilir
   const isRequester =
     requestData.requester_employee_id === appUser?.employee_id;
-  const isApprover = requestData.approvals?.some(
+  let isApprover = !!requestData.approvals?.some(
     (approval: { approver_employee_id: string }) =>
       approval.approver_employee_id === appUser?.employee_id
   );
+  // Vekil (aktif vekâlet / vekaleten işlemiş) onaycıyla aynı erişimi alır (REBV-51)
+  if (!isRequester && !isApprover && !canViewAll && appUser?.employee_id) {
+    isApprover = await hasApproverAccessToRequest(appUser.employee_id, requestId);
+  }
 
   if (!isRequester && !isApprover && !canViewAll) {
     const isDeptViewer =

@@ -3,6 +3,7 @@ import { Document, Page, Text, View, StyleSheet, Font, Image, Svg, Path, Line } 
 import { format } from 'date-fns';
 import { SignatureFont } from '@/lib/signature/types';
 import type { PdfApproval, PdfRequest, PdfRequester, SignatureInfo } from './types';
+import { withOnBehalfNote } from './on-behalf-note';
 import { ONBOARDING_SPLIT_SECTIONS, getChainSectionKeys, resolveSignerSectionKey } from '@/lib/approvals/constants';
 import path from 'path';
 
@@ -181,7 +182,7 @@ export const OnboardingPDFTemplate: React.FC<OnboardingPDFTemplateProps> = ({
       return <Text style={{ fontSize: small ? 8 : 9, fontWeight: 700, color: '#DC2626' }}>Reddedildi</Text>;
     }
     const sig = signatures[employeeId];
-    if (sig) return <Text style={[small ? styles.signatureTextSmall : styles.signatureText, { fontFamily: signatureFontMap[sig.font] }]}>{sig.text}</Text>;
+    if (sig) return withOnBehalfNote(<Text style={[small ? styles.signatureTextSmall : styles.signatureText, { fontFamily: signatureFontMap[sig.font] }]}>{sig.text}</Text>, sig);
     return null;
   };
 

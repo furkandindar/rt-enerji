@@ -42,7 +42,7 @@ export function DelegationsAdmin({ viewerEmployeeId }: DelegationsAdminProps) {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Vekaletler</h1>
           <p className="text-muted-foreground">
-            Onaycılar izindeyken onlar adına işlem yapacak vekilleri yönetin (şimdilik yalnız Finans Onay Kapağı)
+            Onaycılar izindeyken, seçilen belge türlerinde onlar adına onay verecek vekilleri yönetin
           </p>
         </div>
         <DelegationSheet

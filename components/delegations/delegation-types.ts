@@ -1,10 +1,14 @@
-// Vekalet (Faz B / B3) — client tarafı tipler. API: /api/delegations
+// Vekalet (Faz B / B3, REBV-51) — client tarafı tipler. API: /api/delegations
 export interface DelegationPerson {
   id: string;
   first_name: string;
   last_name: string;
 }
 
+/**
+ * Bir vekâlet (REBV-51): aynı kayıtta seçilen belge türleri tek satır olarak gelir.
+ * id = group_id (PATCH /api/delegations/[id] grubun tamamına uygulanır).
+ */
 export interface DelegationRow {
   id: string;
   status: "ACTIVE" | "CANCELLED";
@@ -16,11 +20,10 @@ export interface DelegationRow {
   cancelled_at: string | null;
   delegator_employee_id: string;
   delegate_employee_id: string;
-  workflow_definition_id: string;
   created_by_user_id: string;
   delegator: DelegationPerson | null;
   delegate: DelegationPerson | null;
-  workflow_definition: { id: string; code: string; name: string } | null;
+  workflows: { id: string; code: string; name: string }[];
   is_current: boolean;
 }
 

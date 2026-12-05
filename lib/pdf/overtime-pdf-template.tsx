@@ -3,6 +3,7 @@ import { Document, Page, Text, View, StyleSheet, Font, Image } from '@react-pdf/
 import { formatTrDate, formatTrDateTime } from '@/lib/timezone';
 import { SignatureFont } from '@/lib/signature/types';
 import type { PdfApproval, PdfRequest, PdfRequester, SignatureInfo } from './types';
+import { withOnBehalfNote } from './on-behalf-note';
 import path from 'path';
 
 const getLogoPath = () => path.join(process.cwd(), 'public', 'logo-w-text.png');
@@ -130,7 +131,7 @@ const StaffShortagePDF: React.FC<StaffShortageProps> = ({
   const renderSig = (employeeId: string, status?: string) => {
     if (status === 'REJECTED') return <Text style={staffStyles.onaySignatureRejected}>Reddedildi</Text>;
     const sig = signatures[employeeId];
-    if (sig) return <Text style={[staffStyles.onaySignatureText, { fontFamily: signatureFontMap[sig.font] }]}>{sig.text}</Text>;
+    if (sig) return withOnBehalfNote(<Text style={[staffStyles.onaySignatureText, { fontFamily: signatureFontMap[sig.font] }]}>{sig.text}</Text>, sig);
     return <Text style={staffStyles.onaySignatureStatus}>İmza</Text>;
   };
 
@@ -225,7 +226,7 @@ const EmergencyPDF: React.FC<EmergencyProps> = ({
   const renderSig = (employeeId: string, status?: string) => {
     if (status === 'REJECTED') return <Text style={staffStyles.onaySignatureRejected}>Reddedildi</Text>;
     const sig = signatures[employeeId];
-    if (sig) return <Text style={[staffStyles.onaySignatureText, { fontFamily: signatureFontMap[sig.font] }]}>{sig.text}</Text>;
+    if (sig) return withOnBehalfNote(<Text style={[staffStyles.onaySignatureText, { fontFamily: signatureFontMap[sig.font] }]}>{sig.text}</Text>, sig);
     return <Text style={staffStyles.onaySignatureStatus}>İmza</Text>;
   };
 

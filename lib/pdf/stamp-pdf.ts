@@ -37,6 +37,20 @@ interface StampPDFOptions {
   signatureFont?: string;
   /** GM'in canvas'tan çizdiği imza (data URL - PNG) */
   signatureImageDataUrl?: string;
+  /** Vekaleten onaylandıysa kaşenin altına küçük not ("X adına vekaleten: Y"), REBV-51 */
+  onBehalfNote?: string;
+}
+
+// Vekalet notu için Türkçe karakterli metin fontu (şablonlardaki Roboto ile aynı kaynak)
+const NOTE_FONT_URL = 'https://cdnjs.cloudflare.com/ajax/libs/ink/3.1.10/fonts/Roboto/roboto-regular-webfont.ttf';
+const NOTE_FONT_SIZE = 6.5;
+
+/** Helvetica (WinAnsi) Türkçe harfleri basamaz — font indirilemezse ASCII'ye indir. */
+function toWinAnsiSafe(text: string): string {
+  const map: Record<string, string> = {
+    ş: 's', Ş: 'S', ğ: 'g', Ğ: 'G', ı: 'i', İ: 'I',
+  };
+  return text.replace(/[şŞğĞıİ]/g, (ch) => map[ch] ?? ch);
 }
 
 /**
@@ -61,6 +75,7 @@ export async function stampPDF(options: StampPDFOptions): Promise<Buffer> {
     signatureText,
     signatureFont,
     signatureImageDataUrl,
+    onBehalfNote,
   } = options;
 
   // Default ratio yalnızca x ve y birlikte sağlandığında geçerli
@@ -139,6 +154,21 @@ export async function stampPDF(options: StampPDFOptions): Promise<Buffer> {
     }
   }
 
+  // Vekalet notu fontu
+  let noteFont: Awaited<ReturnType<typeof pdfDoc.embedFont>> | undefined;
+  let noteText = onBehalfNote;
+  if (onBehalfNote) {
+    try {
+      const res = await fetch(NOTE_FONT_URL);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      noteFont = await pdfDoc.embedFont(await res.arrayBuffer(), { subset: true });
+    } catch (err) {
+      console.warn('Vekalet notu fontu yüklenemedi, Helvetica kullanılacak:', err);
+      noteFont = await pdfDoc.embedFont(StandardFonts.Helvetica);
+      noteText = toWinAnsiSafe(onBehalfNote);
+    }
+  }
+
   // 6. Hangi sayfalar?
   const totalPages = pdfDoc.getPageCount();
   const pageIndices = parseSelectedPages(selectedPages, totalPages);
@@ -197,6 +227,23 @@ export async function stampPDF(options: StampPDFOptions): Promise<Buffer> {
         size: SIG_FONT_SIZE,
         font: sigFont,
         color: rgb(0, 0, 0.4),
+      });
+    }
+
+    // Vekalet notu: kaşenin hemen altında, ortalı (sayfa dışına taşmaz)
+    if (noteFont && noteText) {
+      const noteWidth = noteFont.widthOfTextAtSize(noteText, NOTE_FONT_SIZE);
+      const noteX = Math.min(
+        Math.max(4, x + (stampWidth - noteWidth) / 2),
+        Math.max(4, pageWidth - noteWidth - 4)
+      );
+      const noteY = Math.max(4, y - NOTE_FONT_SIZE - 2);
+      page.drawText(noteText, {
+        x: noteX,
+        y: noteY,
+        size: NOTE_FONT_SIZE,
+        font: noteFont,
+        color: rgb(0.3, 0.3, 0.35),
       });
     }
   }

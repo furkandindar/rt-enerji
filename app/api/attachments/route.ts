@@ -4,6 +4,7 @@ import { isDepartmentViewer, isUnitManagerViewer } from "@/lib/workflow/workflow
 import { getRequestContentAccess, RESTRICTED_CONTENT_MESSAGE } from "@/lib/workflow/content-access";
 import { getUserAccess } from "@/lib/auth/access";
 import { can } from "@/lib/auth/permissions";
+import { hasApproverAccessToRequest } from "@/lib/workflow/delegation";
 
 // GET /api/attachments?request_id=xxx - Talebe ait ek dosyaları listele
 export async function GET(request: NextRequest) {
@@ -49,14 +50,8 @@ export async function GET(request: NextRequest) {
     let authorized = isRequester || canViewAll;
 
     if (!authorized && appUser.employee_id) {
-      const { data: approval } = await supabase
-        .from("request_approvals")
-        .select("id")
-        .eq("request_id", requestId)
-        .eq("approver_employee_id", appUser.employee_id)
-        .limit(1);
-
-      authorized = !!approval && approval.length > 0;
+      // Onaycı veya vekili (REBV-51)
+      authorized = await hasApproverAccessToRequest(appUser.employee_id, requestId);
 
       if (!authorized) {
         authorized = await isDepartmentViewer(

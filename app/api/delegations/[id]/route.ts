@@ -1,11 +1,17 @@
 import { createClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
 import { notifyDelegationCancelled } from "@/lib/workflow/notification-service";
-import { DELEGATION_SELECT, withIsCurrent } from "@/lib/workflow/delegation";
+import {
+  DELEGATION_SELECT,
+  groupDelegationRows,
+  type DelegationDbRow,
+} from "@/lib/workflow/delegation";
 import { getUserAccess } from "@/lib/auth/access";
 import { can } from "@/lib/auth/permissions";
 
 // PATCH /api/delegations/[id] — vekaleti iptal et veya bitişini kısalt. Faz B / B2.
+// [id] = vekâletin group_id'si (REBV-51: bir vekâlet birden fazla belge türü satırıdır;
+// eski tek satırlı kayıtlarda group_id = id). İşlem gruptaki tüm AKTİF satırlara uygulanır.
 // Body: { action: "cancel" }  |  { ends_at: ISO }
 // Yetki: delegator veya delegations.manage_all (RLS update politikası da aynı kuralı uygular).
 export async function PATCH(
@@ -32,28 +38,19 @@ export async function PATCH(
       ends_at?: string;
     };
 
-    // Satırı yükle (RLS: yalnız taraflar/admin görür)
-    const { data: existing } = await supabase
+    // Grubu yükle (RLS: yalnız taraflar/admin görür)
+    const { data: existingRows } = await supabase
       .from("approval_delegations")
       .select(DELEGATION_SELECT)
-      .eq("id", id)
-      .maybeSingle();
+      .eq("group_id", id);
 
-    if (!existing) {
+    const row = existingRows?.length
+      ? groupDelegationRows(existingRows as unknown as DelegationDbRow[])[0]
+      : null;
+
+    if (!row) {
       return NextResponse.json({ error: "Vekalet bulunamadı" }, { status: 404 });
     }
-
-    const row = existing as unknown as {
-      id: string;
-      status: string;
-      starts_at: string;
-      ends_at: string;
-      delegator_employee_id: string;
-      delegate_employee_id: string;
-      delegator?: { first_name: string; last_name: string } | null;
-      delegate?: { first_name: string; last_name: string } | null;
-      workflow_definition?: { name: string } | null;
-    };
 
     const canManageAll = can(appUser, "delegations.manage_all");
     if (row.delegator_employee_id !== appUser.employee_id && !canManageAll) {
@@ -88,15 +85,14 @@ export async function PATCH(
       return NextResponse.json({ error: "action=cancel veya ends_at gerekli" }, { status: 400 });
     }
 
-    const { data: updated, error: updateError } = await supabase
+    const { data: updatedRows, error: updateError } = await supabase
       .from("approval_delegations")
       .update(update)
-      .eq("id", id)
+      .eq("group_id", id)
       .eq("status", "ACTIVE") // race-safe
-      .select(DELEGATION_SELECT)
-      .single();
+      .select(DELEGATION_SELECT);
 
-    if (updateError || !updated) {
+    if (updateError || !updatedRows?.length) {
       console.error("[delegations] update failed:", updateError);
       return NextResponse.json({ error: "Vekalet güncellenemedi" }, { status: 500 });
     }
@@ -109,7 +105,7 @@ export async function PATCH(
           delegatorName: row.delegator
             ? `${row.delegator.first_name} ${row.delegator.last_name}`
             : "Onaycı",
-          workflowName: row.workflow_definition?.name ?? "süreç",
+          workflowNames: row.workflows.map((w) => w.name),
           cancelled: body.action === "cancel",
           newEndsAt: body.action === "cancel" ? null : (update.ends_at as string),
         });
@@ -118,8 +114,13 @@ export async function PATCH(
       }
     }
 
+    // Güncel grup (iptalde satırlar CANCELLED; kısaltmada ACTIVE kalır)
+    const { data: freshRows } = await supabase
+      .from("approval_delegations")
+      .select(DELEGATION_SELECT)
+      .eq("group_id", id);
     return NextResponse.json(
-      withIsCurrent(updated as unknown as { status: string; starts_at: string; ends_at: string })
+      groupDelegationRows((freshRows ?? updatedRows) as unknown as DelegationDbRow[])[0]
     );
   } catch (err) {
     console.error("[delegations] PATCH error:", err);

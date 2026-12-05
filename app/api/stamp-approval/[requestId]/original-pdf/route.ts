@@ -1,5 +1,6 @@
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { NextResponse } from "next/server";
+import { hasApproverAccessToRequest } from "@/lib/workflow/delegation";
 
 // GET /api/stamp-approval/[requestId]/original-pdf - Orijinal PDF'i inline görüntüle
 export async function GET(
@@ -43,12 +44,14 @@ export async function GET(
       return NextResponse.json({ error: "Request not found" }, { status: 404 });
     }
 
-    // 3. Yetki kontrolü - Sadece talep sahibi veya onaycılar görebilir
+    // 3. Yetki kontrolü - Sadece talep sahibi veya onaycılar (vekilleri dahil) görebilir
     const isRequester = requestData.requester_employee_id === appUser.employee_id;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const isApprover = requestData.approvals?.some(
-      (approval: any) => approval.approver_employee_id === appUser.employee_id
+    let isApprover = !!requestData.approvals?.some(
+      (approval: { approver_employee_id: string }) => approval.approver_employee_id === appUser.employee_id
     );
+    if (!isRequester && !isApprover && appUser.employee_id) {
+      isApprover = await hasApproverAccessToRequest(appUser.employee_id, requestId);
+    }
 
     if (!isRequester && !isApprover) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });

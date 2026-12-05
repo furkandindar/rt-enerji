@@ -699,7 +699,7 @@ adımda `can_add_extra_approvers = true`. Kod tarafı genel; o sürecin formuna 
 
 ## Vekalet (Approval Delegation)
 
-> Faz B (2026-09). Tasarım/kararlar: [../onay-havuzu-ve-vekalet-plan.md](../onay-havuzu-ve-vekalet-plan.md).
+> Faz B (2026-09), belge türü bazlı genişleme REBV-51 (2026-12-05). Tasarım/kararlar: [../onay-havuzu-ve-vekalet-plan.md](../onay-havuzu-ve-vekalet-plan.md).
 
 Bir onaycı izindeyken belirlediği vekil, onun **PENDING onay satırlarını** vekalet penceresi
 içinde görür ve işler (onay / red / revize isteği / YKB taraması yükleme). **Satır taşınmaz**;
@@ -707,13 +707,14 @@ yetki işlem anında çözülür, vekalet bitince satır kendiliğinden onaycıy
 
 | Parça | Nerede |
 |---|---|
-| Vekalet kaydı | `approval_delegations` (delegator, delegate, süreç, `starts_at`/`ends_at`, `status`); çakışan aktif vekalet EXCLUDE ile engelli |
+| Vekalet kaydı | `approval_delegations` (delegator, delegate, süreç, `starts_at`/`ends_at`, `status`); belge türü başına bir satır, aynı kayıttaki türler `group_id` paylaşır (liste/iptal/e-posta grup üzerinden, API'de id = group_id); çakışan aktif vekalet tür bazında EXCLUDE ile engelli |
 | Fiilen yapan | `request_approvals.acted_by_employee_id` (NULL = onaycının kendisi) |
 | **Tek yetki kaynağı** | DB: `public.can_act_on_approval(approval_id)` — RLS update politikası ve `v_user_pending_approvals` bunu kullanır. Kod: `lib/workflow/delegation.ts` → `resolveActingRights()` (RPC ile aynı fonksiyon) |
-| Kapsam | `DELEGATION_ALLOWED_WORKFLOW_CODES` (`lib/workflow/delegation.ts`) — bu aşamada yalnız `FINANCE_APPROVAL_COVER`. Yeni süreç açmak = listeye kod ekle + o sürecin PDF şablonunda `SignatureInfo.onBehalfNote` render'ını ekle |
-| UI | Profil → "Vekalet" kartı (self-service), `/delegations` (ORG_ADMIN), onay detayında "vekaleten" şeridi, listelerde rozet |
+| Kapsam | Tüm aktif süreçler − `DELEGATION_EXCLUDED_WORKFLOW_CODES` (`lib/workflow/delegation.ts`; İK onay formları — ücret yalnız İK + GM). Yeni PDF şablonu yazarken imzayı `withOnBehalfNote()` (`lib/pdf/on-behalf-note.tsx`) ile sar |
+| UI | Tanımlama yalnız `delegations.manage_all` (Genel Müdür = Admin, Yönetici): Profil → "Vekalet" kartı (kendi adına) ve `/delegations` (herkes adına), çoklu belge türü seçimi; diğer kullanıcılar profilde yalnız aldıkları vekâletleri görür. Onay detayında "vekaleten" şeridi, listelerde rozet |
 | Bildirim | `notifyApprover` aktif vekile de gönderir; `notifyDelegationAssigned/Cancelled` |
-| PDF | Vekilin **kendi** imzası + altında "Vekaleten: <vekil>" etiketi; ad/ünvan kolonu onaycınındır (`generate-request-pdf.ts` + kapak şablonları) |
+| PDF | Vekilin **kendi** imzası + altında "Vekaleten: <vekil>" etiketi; ad/ünvan kolonu onaycınındır (`generate-request-pdf.ts` + tüm şablonlar). Kaşeli belge: kaşenin altında "X adına vekaleten: Y" (`stamp-pdf.ts`) |
+| Erişim | Vekil talebi, form detayını ve ekleri onaycı gibi görür: RLS `private.rls_approver_request_ids()` (requests + 13 detay/ek politikası), rotalar `hasApproverAccessToRequest()` (PDF, ek indir/önizle/liste, kaşe orijinali, ek yükleme) |
 
 **Kurallar (DB fonksiyonunda kodlu):** transitif değil (vekilin vekili yok); vekil talebin sahibi
 ise o talepte işlem yapamaz; `approver_employee_id` değiştirilemez; `acted_by` yalnız işlemi
@@ -722,7 +723,7 @@ adımlarını otomatik onaylamaz (forward auto-approve kapalı).
 
 **Yeni route yazarken:** onaycı kontrolü için `approval.approver_employee_id === me`
 KARŞILAŞTIRMASI YAPMA — `resolveActingRights(supabase, approvalId, approverEmployeeId, me)`
-kullan ve `request_approvals` güncellemesine `acted_by_employee_id` yaz. SQL: `sql/feature_approval_delegation_v1.sql` (+ `_v1b_notification_types.sql`).
+kullan ve `request_approvals` güncellemesine `acted_by_employee_id` yaz. Talebe erişim kontrolünde de `.eq("approver_employee_id", me)` yazma — `hasApproverAccessToRequest()`; yeni detay tablosu RLS'inde onaycı dalı `r.id IN (SELECT private.rls_approver_request_ids())`. SQL: `sql/feature_approval_delegation_v1.sql` (+ `_v1b_notification_types.sql`), `sql/feature_rebv51_*.sql`.
 
 ---
 
@@ -768,5 +769,5 @@ STATIC_POSITION adımında:
 
 ---
 
-*Son güncelleme: 2026-09-05 (Vekalet bölümü)*
+*Son güncelleme: 2026-12-05 (Vekalet bölümü — REBV-51)*
 
