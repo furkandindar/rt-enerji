@@ -33,7 +33,7 @@ interface NavItem {
 // Her zaman görünen bireysel süreçler
 const personalItems: NavItem[] = [
   { title: "İzin Talebi", url: "/leave-requests/new", icon: CalendarPlus },
-  { title: "Uzaktan Çalışma Formu", url: "/remote-work/new", icon: Laptop },
+  { title: "Uzaktan Çalışma Talep Formu", url: "/remote-work/new", icon: Laptop },
   { title: "Maaş Avans Talebi",   url: "/salary-advance/new", icon: Banknote },
   { title: "Şehir İçi/Dışı Görev Formu",         url: "/travel-assignment/new", icon: MapPin },
   { title: "Talep Formu",         url: "/request-form/new",   icon: FileText },

@@ -6,7 +6,8 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
-import { CalendarIcon, Loader2 } from "lucide-react";
+import { CalendarIcon, Info, Loader2 } from "lucide-react";
+import { ANNUAL_LEAVE_NOTICE_TEXT } from "@/lib/leave/notices";
 import { createClient } from "@/lib/supabase/client";
 import { SignaturePanel } from "@/components/signature-panel";
 import { SignatureFont } from "@/lib/signature/types";
@@ -390,6 +391,14 @@ export default function NewLeaveRequestPage() {
                   </FormItem>
                 )}
               />
+
+              {/* Yıllık izin başvuru süresi uyarısı (REBV-52) — yalnız bilgilendirme */}
+              {watchLeaveType === "ANNUAL_LEAVE" && (
+                <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
+                  <Info className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>{ANNUAL_LEAVE_NOTICE_TEXT}</span>
+                </div>
+              )}
 
               {/* Başlangıç Tarihi ve Saati */}
               <div className="grid grid-cols-2 gap-4">

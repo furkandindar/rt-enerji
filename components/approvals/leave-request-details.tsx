@@ -13,7 +13,7 @@ interface LeaveRequestDetailsProps {
 export function LeaveRequestDetails({ approval }: LeaveRequestDetailsProps) {
   const leave = approval.request.leave_request;
   if (!leave) return null;
-  // Uzaktan Çalışma Formu izin altyapısını kullanır; etiketler izin değil
+  // Uzaktan Çalışma Talep Formu izin altyapısını kullanır; etiketler izin değil
   const isRemoteWork = leave.leave_type === "REMOTE_WORK";
 
   return (

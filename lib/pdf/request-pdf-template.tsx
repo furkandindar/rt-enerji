@@ -6,6 +6,7 @@ import type { PdfApproval, PdfRequest, PdfRequester, SignatureInfo } from './typ
 import { withOnBehalfNote } from './on-behalf-note';
 import { LEAVE_WAGE_INFO_TEXT, LEAVE_WAGE_LABEL, formatLeaveWage, type LeaveCompensationView } from '@/lib/leave/compensation-shared';
 import path from 'path';
+import { ANNUAL_LEAVE_NOTICE_TEXT } from '@/lib/leave/notices';
 
 // Logo path - Server-side render için mutlak yol gerekli
 const getLogoPath = () => {
@@ -299,7 +300,7 @@ const leaveTypeLabels: Record<string, string> = {
 const leaveTypeTitles: Record<string, string> = {
   ANNUAL_LEAVE: 'YILLIK İZİN TALEP FORMU',
   SHORT_LEAVE: 'KISA SÜRELİ İZİN TALEP FORMU',
-  REMOTE_WORK: 'UZAKTAN ÇALIŞMA FORMU',
+  REMOTE_WORK: 'UZAKTAN ÇALIŞMA TALEP FORMU',
 };
 
 interface LeaveRequest {
@@ -579,6 +580,8 @@ export const RequestPDFTemplate: React.FC<RequestPDFTemplateProps> = ({
             <View style={styles.infoBox}>
               {leaveRequest?.leave_type === 'ANNUAL_LEAVE' && (
                 <>
+                  {/* Başvuru süresi uyarısı en başta (REBV-52) */}
+                  <Text style={[styles.infoText, { fontWeight: 700, marginBottom: 2 }]}>{ANNUAL_LEAVE_NOTICE_TEXT}</Text>
                   <Text style={styles.infoText}>
                     Yıllık izinler en fazla dört parçaya bölünebilir. Önemli olmayan konularda bölünmüş yıllık izin kullanımı uygun değildir.
                   </Text>

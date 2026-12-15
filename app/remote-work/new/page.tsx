@@ -1,6 +1,6 @@
 "use client";
 
-// Uzaktan Çalışma Formu (REMOTE_WORK) — bireysel süreç.
+// Uzaktan Çalışma Talep Formu (REMOTE_WORK) — bireysel süreç (ad REBV-54, 2026-12-15).
 // İzin altyapısını kullanır (leave_requests, /api/leave-requests, izin PDF şablonu)
 // ama ayrı süreçtir: tür REMOTE_WORK'e sabittir, izin bakiyesine dokunmaz.
 // Zincir: Talep Eden → İlgili Bölüm Müdürü → İnsan Kaynakları → Genel Koordinatör.
@@ -297,7 +297,7 @@ export default function NewRemoteWorkPage() {
     <div className="flex flex-col gap-4 p-4 sm:p-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">
-          {isEditMode ? "Uzaktan Çalışma Talebini Güncelle" : "Uzaktan Çalışma Formu"}
+          {isEditMode ? "Uzaktan Çalışma Talebini Güncelle" : "Uzaktan Çalışma Talep Formu"}
         </h1>
         <p className="text-muted-foreground">
           {isEditMode ? "Talebi düzenleyin ve yeniden onaya gönderin" : "Uzaktan çalışma talebinizi oluşturun"}
