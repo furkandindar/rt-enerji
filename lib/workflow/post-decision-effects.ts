@@ -1,6 +1,11 @@
 import { after } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { notifyApprover, notifyRequestApproved, notifyRequestRejected } from "./notification-service";
+import {
+  notifyApprover,
+  notifyRequestApproved,
+  notifyRequestRejected,
+  notifyTaskReturnReported,
+} from "./notification-service";
 import { getEmployeeFullName, formatActingName } from "./delegation";
 import { mentionContextLabel } from "./mentions-shared";
 import { processMentions } from "./mentions";
@@ -184,6 +189,15 @@ async function runPostDecisionEffects(p: PostDecisionParams): Promise<void> {
 
       await notifyRequestApproved(db, p.requesterEmployeeId, p.requestId, workflowName, stampSubject, extras);
       commentDeliveredTo.add(p.requesterEmployeeId);
+
+      // Görev dönüşü bildirildi → Genel Koordinatör'e bilgi (REBV-55; onay adımı yok)
+      if (workflowCode === "TRAVEL_ASSIGNMENT") {
+        try {
+          await notifyTaskReturnReported(db, p.requestId);
+        } catch (err) {
+          console.error("[post-decision] görev dönüşü bildirimi gönderilemedi:", { requestId: p.requestId, err });
+        }
+      }
       break;
     }
 

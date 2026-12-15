@@ -3219,6 +3219,7 @@ export type Database = {
         | "DELEGATION_ASSIGNED"
         | "DELEGATION_CANCELLED"
         | "MENTIONED"
+        | "TASK_RETURN_REPORTED"
       overtime_reason_category:
         | "SHIFT_OUTSIDE"
         | "NON_CONTINUOUS"
@@ -3396,6 +3397,7 @@ export const Constants = {
         "DELEGATION_ASSIGNED",
         "DELEGATION_CANCELLED",
         "MENTIONED",
+        "TASK_RETURN_REPORTED",
       ],
       overtime_reason_category: [
         "SHIFT_OUTSIDE",

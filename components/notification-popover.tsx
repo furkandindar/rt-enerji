@@ -28,6 +28,7 @@ const notificationTypeColors: Record<string, string> = {
   DELEGATION_ASSIGNED: "bg-violet-500",
   DELEGATION_CANCELLED: "bg-gray-500",
   MENTIONED: "bg-sky-500",
+  TASK_RETURN_REPORTED: "bg-indigo-500",
 };
 
 export function NotificationPopover() {

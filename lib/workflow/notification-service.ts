@@ -645,6 +645,75 @@ export async function notifyExtraApproversAdded(
 }
 
 // ============================================================================
+// Görev dönüşü (REBV-55)
+// ============================================================================
+
+/** Bildirim metnindeki görev özeti üst sınırı (tamamı talep detayında) */
+const TASK_RETURN_SUMMARY_MAX = 280;
+
+/**
+ * Şehir İçi/Dışı Görev Formu: göreve giden kişi dönüş bilgisini (gerçekleşen
+ * tarihler + görev özeti) gönderince Genel Koordinatör'e BYS içi bilgilendirme
+ * (Saadet Hanım, REBV-55 madde 3). Onay adımı değildir. E-posta şimdilik yok —
+ * Saadet Hanım'ın cevabına göre eklenecek (REBV-55 comment 10828, soru 5).
+ *
+ * Alıcı: talebin aktif turundaki son APPROVAL adımının onaycısı (Genel Koordinatör).
+ * Göreve giden kişinin kendisiyse gönderilmez. Hata yutulur (çağıran after() içinde).
+ */
+export async function notifyTaskReturnReported(supabase: SupabaseClient, requestId: string): Promise<void> {
+  const db = createServiceRoleClient();
+  const { data: req } = await db
+    .from('requests')
+    .select('requester_employee_id, current_revision_cycle')
+    .eq('id', requestId)
+    .single();
+  if (!req) return;
+
+  const { data: approvals } = await db
+    .from('request_approvals')
+    .select('approver_employee_id, sequence_order, workflow_step:workflow_steps(phase)')
+    .eq('request_id', requestId)
+    .eq('revision_cycle', req.current_revision_cycle ?? 0)
+    .order('sequence_order', { ascending: false });
+  const coordinator = (approvals ?? []).find((a) => {
+    const step = (Array.isArray(a.workflow_step) ? a.workflow_step[0] : a.workflow_step) as { phase?: string } | null;
+    return step?.phase === 'APPROVAL';
+  });
+  if (!coordinator || coordinator.approver_employee_id === req.requester_employee_id) return;
+
+  const [{ data: travel }, travelerName, userInfo] = await Promise.all([
+    db
+      .from('travel_assignment_requests')
+      .select('assignment_subject, destination_city, actual_departure_at, actual_return_at, assignment_summary')
+      .eq('request_id', requestId)
+      .single(),
+    getEmployeeFullName(db, req.requester_employee_id),
+    getUserInfoByEmployeeId(supabase, coordinator.approver_employee_id),
+  ]);
+  if (!userInfo) return;
+
+  const summary = (travel?.assignment_summary ?? '').trim();
+  const shortSummary =
+    summary.length > TASK_RETURN_SUMMARY_MAX ? `${summary.slice(0, TASK_RETURN_SUMMARY_MAX).trimEnd()}…` : summary;
+  const place = [travel?.destination_city, travel?.assignment_subject].filter(Boolean).join(' — ');
+  const lines = [
+    `${travelerName ?? 'Göreve giden personel'} görev dönüşünü bildirdi${place ? `: ${place}` : '.'}`,
+    travel?.actual_departure_at && travel?.actual_return_at
+      ? `Gidiş: ${formatTrDateTime(travel.actual_departure_at)} · Dönüş: ${formatTrDateTime(travel.actual_return_at)}`
+      : null,
+    shortSummary ? `Özet: ${shortSummary}` : null,
+  ].filter(Boolean);
+
+  await createNotification(supabase, {
+    userId: userInfo.id,
+    title: 'Görev Dönüşü Bildirildi',
+    message: lines.join('\n'),
+    type: 'TASK_RETURN_REPORTED',
+    referenceId: requestId,
+  });
+}
+
+// ============================================================================
 // Vekalet (Faz B) bildirimleri
 // ============================================================================
 

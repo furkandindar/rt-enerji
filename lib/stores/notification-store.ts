@@ -21,7 +21,8 @@ export interface Notification {
     | 'REVISION_REQUESTED'
     | 'DELEGATION_ASSIGNED'
     | 'DELEGATION_CANCELLED'
-    | 'MENTIONED';
+    | 'MENTIONED'
+    | 'TASK_RETURN_REPORTED';
   reference_id: string | null;
   is_read: boolean;
   created_at: string;
@@ -126,6 +127,9 @@ export function getNotificationHref(type: string, referenceId: string | null): s
 
   // @mention: anılan kişi zincir dışında olabilir → tarafsız (RLS'li) talep detayı
   if (referenceId && type === "MENTIONED") return `/requests/${referenceId}`;
+
+  // Görev dönüşü (REBV-55): Genel Koordinatör bilgilendirmesi → talep detayı
+  if (referenceId && type === "TASK_RETURN_REPORTED") return `/requests/${referenceId}`;
 
   // Vekalet bildirimleri: vekalet kartı profil sayfasında
   if (type === "DELEGATION_ASSIGNED" || type === "DELEGATION_CANCELLED") return "/profile";

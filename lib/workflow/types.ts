@@ -29,7 +29,9 @@ export type NotificationType =
   | 'DELEGATION_ASSIGNED'
   | 'DELEGATION_CANCELLED'
   // @mention: notta anılan kişiye
-  | 'MENTIONED';
+  | 'MENTIONED'
+  // Görev dönüşü (REBV-55): Genel Koordinatör'e bilgilendirme
+  | 'TASK_RETURN_REPORTED';
 
 // V3: Yeni action type
 export type ActionType = 'FILL_AND_SIGN' | 'SIGN_ONLY';
