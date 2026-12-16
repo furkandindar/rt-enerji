@@ -66,8 +66,8 @@
 
 | No | Madde | Status Key | Notes Key |
 |----|-------|------------|-----------|
-| 2 | İşten Çıkış Sebebi Kontrolü | `exit_reason_check_status` | `exit_reason_check_notes` |
-| 3 | CV'de Yazan Şirketlerin SGK Hizmet Dökümü İle Kontrolü | `sgk_verification_status` | `sgk_verification_notes` |
+| 2 | İşten Çıkış Sebebi Kontrolü (Daha Önce Çalışanlar İçin) | `exit_reason_check_status` | `exit_reason_check_notes` |
+| 3 | Referans ve CV'de Yazan Şirketlerin SGK Hizmet Dökümü İle Kontrolü | `sgk_verification_status` | `sgk_verification_notes` |
 | 4 | PDKS Kayıtları / Kart Tanımı | `pdks_card_status` | `pdks_card_notes` |
 | 11 | Kırtasiye Taleplerinin Yapılması | `stationery_request_status` | `stationery_request_notes` |
 | 12 | Masa / Dolap Tanımı | `desk_cabinet_status` | `desk_cabinet_notes` |
@@ -75,7 +75,7 @@
 | 14 | İşe Alım Duyurusu | `hiring_announcement_status` | `hiring_announcement_notes` |
 | 15 | Anlaşmalı Hastaneye Yeni Personel Bildirimi | `hospital_notification_status` | `hospital_notification_notes` |
 | 16 | Personele, Hastaneye İlişkin Haklarının Bildirimi | `hospital_rights_notification_status` | `hospital_rights_notification_notes` |
-| 17 | Adres Bilgileri ve Mobil Numarası ve Şahsi e-posta bilgisi | `contact_info_status` | `contact_info_notes` |
+| 17 | Adres Bilgileri, Şahsi E-posta ve Mobil Numarası Bilgi Temini | `contact_info_status` | `contact_info_notes` |
 | 18 | Organizasyon Şemasına Eklenmesi ve Yayımı | `org_chart_status` | `org_chart_notes` |
 | 19 | SGK, İşkur ve Emniyet Bildirimlerinin Yapılması | `sgk_iskur_notification_status` | `sgk_iskur_notification_notes` |
 | 20 | İş Kazası Talimatı ve İş Sağlığı Güvenliği Talimatının İmzalatılması | `safety_instructions_status` | `safety_instructions_notes` |
@@ -86,7 +86,7 @@
 
 | No | Madde | Status Key | Notes Key |
 |----|-------|------------|-----------|
-| 9 | İş Sözleşmesi, ekleri ve zimmet tutanağın imzalatılması | `contract_signature_status` | `contract_signature_notes` |
+| 9 | İş Sözleşmesi, Ekleri ve Zimmet Tutanağının (Ekte Olmalı) İmzalatılması | `contract_signature_status` | `contract_signature_notes` |
 | 10 | Yönergelerin Basılı ve Elektronik Olarak Teslimi | `s4_guidelines_delivery_status` | `s4_guidelines_delivery_notes` |
 
 ### 3.5 Section 5: IT İşlemleri (İdari İşler Uzmanı)
@@ -107,6 +107,20 @@
 |----|-------|------------|-----------|
 | 1 | Sigara Kullanımı | `smoking_info_status` | `smoking_info_notes` |
 | 21 | 2/6/12. Aylarda Değerlendirme Form Tarihlerinin Takvime Kaydedilmesi | `evaluation_calendar_status` | `evaluation_calendar_notes` |
+
+### Form revizyonu ve sabit kurallar (REBV-44, 2026-12-17)
+
+Madde adları kâğıt form **İşe Giriş İşlemleri Takip Formu REV7 (03.07.2026)** ile birebirdir ve tek kaynaktan gelir: `onboardingSectionConfig` (`lib/approvals/constants.ts`). Onay ekranı ve PDF aynı metni kullanır; PDF şablonu yalnız sırayı ve imzalayan bölümü tutar. Formun "Açıklama" sütunundaki kırmızı kurallar maddenin `hint` alanıdır (onay ekranında maddenin altında amber, PDF'te madde adının altında kırmızı):
+
+| Madde | Kural |
+|-------|-------|
+| 1 Sigara Kullanımı | Sigara kullanımı olmamalı. Var ise Bekir Korkmaz'a bildirilmeli. |
+| 7 Bilgisayar Temini | Zimmet formu imzalatıldıktan sonra bilgisayar gönderilmelidir. |
+| 9 İş Sözleşmesi… | Teslimden önce form imzalanmalı. İş sözleşmesi imzalanmadan işe giriş yapılamaz. |
+| 10 Yönergeler | Yönergeler özel e-posta adresine gönderilmeli ve yazılı olarak teyit alınmalı. |
+| 22 İşe Giriş İşlemleri | Ramazan Taş imzası olmadan işe giriş yapılamaz. |
+
+Masa / Dolap (12) ve Sabit Telefon (13) maddelerinde açıklama alanı numarayı ister (`notesPlaceholder`). Formun başındaki Genel Koordinatör talimatı (takip İK Müdürü'nde, 5 iş günü) `ONBOARDING_FORM_META`'dadır; onay ekranında ve PDF'te gösterilir. Formda Bilgisayar Temini'nin sorumlusu "Bilgi İşlem Personeli" yazar; sistemde İdari İşler Uzmanı adımındadır (Eylül 2026 kararı), değişiklik Jira REBV-44'te soruldu.
 
 ### Checklist Durum Değerleri
 
@@ -426,15 +440,16 @@ const sectionConfig = onboardingSectionConfig[onboardingSectionKey];
 - **Dosya:** `lib/pdf/onboarding-pdf-template.tsx`
 
 ### Yapı
-1. **Header:** Logo + "İŞE GİRİŞ TAKİP FORMU" başlığı
+1. **Header:** Logo + "İŞE GİRİŞ İŞLEMLERİ TAKİP FORMU" başlığı + revizyon (REV7 - 03.07.2026)
+1b. **Talimat:** formun başındaki Genel Koordinatör metni (`ONBOARDING_FORM_META`)
 2. **Temel Bilgiler:** 2 sütunlu bilgi tablosu (Section 1 verileri)
 3. **Checklist Tablosu:** 23 madde tek düz tablo (section başlıkları yok)
    - Sütunlar: No | İş | DURUM | İMZA | AÇIKLAMA
    - İMZA sütunu: Her maddenin ait olduğu section'ı dolduran kişinin imzası
 4. **Onay Footer:** 3 sütun
    - EK: ZİMMET TUTANAĞI (boş)
-   - FORM İÇERİĞİ KONTROLÜ (sondan bir önceki onaycının imzası)
-   - ONAY (son onaycının imzası)
+   - FORM İÇERİĞİ KONTROLÜ — Asistan · Tarih ve İmza (sondan bir önceki onaycının adı, onay tarihi ve imzası)
+   - ONAY — Genel Koordinatör (son onaycının imzası)
 
 ### İmza Mapping (PDF)
 

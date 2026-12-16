@@ -471,12 +471,14 @@ interface CreateSeparationInput {
 - **Dosya:** `lib/pdf/separation-pdf-template.tsx`
 
 ### Yapı
-1. **Header:** Logo + "İŞTEN ÇIKIŞ TAKİP FORMU" başlığı
+1. **Header:** Logo + "İŞTEN ÇIKIŞ İŞLEMLERİ TAKİP FORMU" başlığı + revizyon (REV9 - 03.07.2026)
+1b. **Talimat:** formun başındaki Genel Koordinatör metni (`SEPARATION_FORM_META`: form tamamlanmadan çıkış yapılamaz, takip İK Müdürü'nde, 2 iş günü)
 2. **Temel Bilgiler:** 2 sütunlu bilgi tablosu (Section 1 verileri)
 3. **Mali Tablo:** Yıllık İzin / Kıdem / İhbar satırları (Gün/Hafta + TL)
 4. **Checklist Tablosu:** 24 madde düz tablo — Sütunlar: No | İş | DURUM | İMZA | AÇIKLAMA
-   > **Not (2026-08-18):** PDF'teki madde sırası section sırasını takip etmez; İK'nın talep ettiği özel dizilimdedir (İK evrak/bordro işleri → Bilgi İşlem → IT/İdari → Muhasebe → Hukuk → zimmet blokları → kalan İK işleri → takvim → belge tarama). Sıranın kaynağı `separation-pdf-template.tsx` içindeki `checklistItems` dizisidir; numara `index + 1` ile üretilir. Onay ekranındaki bölüm içi sıralama değişmemiştir.
-5. **Onay Footer:** 3 sütun — ZİMMET TUTANAĞI (boş) | FORM İÇERİĞİ KONTROLÜ | ONAY (GM/CEO)
+   > **Not (2026-08-18):** PDF'teki madde sırası section sırasını takip etmez; İK'nın talep ettiği özel dizilimdedir (İK evrak/bordro işleri → Bilgi İşlem → IT/İdari → Muhasebe → Hukuk → zimmet blokları → kalan İK işleri → takvim → belge tarama). Sıranın kaynağı `separation-pdf-template.tsx` içindeki `checklistRows` dizisidir; numara `index + 1` ile üretilir.
+   > **REBV-44 (2026-12-17):** sıra kâğıt form REV9 ile hizalandı (iki "Personel Avans Kontrolü" satırı Muhasebe + İK olarak yan yana). Madde adı ve kural metni onay ekranıyla aynı kaynaktan (`separationSectionConfig`) gelir; formda tek satır olup sistemde sorumlu başına ayrılan maddeler PDF'te `(Muhasebe)` / `(İK)` / `(Hukuk)` ekiyle ayrılır. Formun kırmızı kuralları `hint`: Evrak hazırlama → "Form tamamlanmadan işten çıkış yapılamaz."; iki Zimmetli Eşya maddesi ve Giriş Kartı → "Ankara'dan Antalya'daki asistana gönderilmeli." Formda PC Kontrolü'nün sorumlusu "Bilgi İşlem Personeli" yazar; sistemde İdari İşler Uzmanı adımındadır (Eylül 2026 kararı), değişiklik Jira REBV-44'te soruldu. Onay ekranındaki bölüm içi sıralama değişmemiştir.
+5. **Onay Footer:** 3 sütun — ZİMMET TUTANAĞI (boş) | FORM İÇERİĞİ KONTROLÜ (Asistan · Tarih ve İmza) | ONAY (Genel Koordinatör)
 
 ### İmza Mapping (PDF)
 

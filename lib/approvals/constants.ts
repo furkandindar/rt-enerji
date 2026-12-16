@@ -1,6 +1,8 @@
 import type { ChecklistItem, ChecklistStatus } from "./types";
 
-// Onboarding checklist section tanımları
+// Onboarding checklist section tanımları.
+// Madde adları ve "Açıklama" kuralları kâğıt formla birebir: İşe Giriş İşlemleri
+// Takip Formu REV7 (03.07.2026, REBV-44). PDF şablonu da adları buradan okur.
 export const onboardingSectionConfig: Record<string, { title: string; items: ChecklistItem[] }> = {
   section_2: {
     title: "IT İşlemleri",
@@ -12,51 +14,116 @@ export const onboardingSectionConfig: Record<string, { title: string; items: Che
   section_3: {
     title: "İK İşlemleri",
     items: [
-      { key: "exit_reason_check", label: "İşten Çıkış Sebebi Kontrolü" },
-      { key: "sgk_verification", label: "CV/SGK Kontrolü" },
-      { key: "pdks_card", label: "PDKS Kayıtları" },
-      { key: "stationery_request", label: "Kırtasiye Talepleri" },
-      { key: "desk_cabinet", label: "Masa/Dolap Tanımı" },
-      { key: "phone_setup", label: "Sabit Telefon" },
+      { key: "exit_reason_check", label: "İşten Çıkış Sebebi Kontrolü (Daha Önce Çalışanlar İçin)" },
+      { key: "sgk_verification", label: "Referans ve CV'de Yazan Şirketlerin SGK Hizmet Dökümü İle Kontrolü" },
+      { key: "pdks_card", label: "PDKS Kayıtları / Kart Tanımı" },
+      { key: "stationery_request", label: "Kırtasiye Taleplerinin Yapılması" },
+      { key: "desk_cabinet", label: "Masa / Dolap Tanımı", notesPlaceholder: "Masa / dolap no..." },
+      { key: "phone_setup", label: "Sabit Telefon Temini ve Tanımı", notesPlaceholder: "Telefon no..." },
       { key: "hiring_announcement", label: "İşe Alım Duyurusu" },
       { key: "hospital_notification", label: "Anlaşmalı Hastaneye Yeni Personel Bildirimi" },
       { key: "hospital_rights_notification", label: "Personele, Hastaneye İlişkin Haklarının Bildirimi" },
-      { key: "contact_info", label: "Adres Bilgileri ve Mobil Numarası ve Şahsi e-posta bilgisi" },
-      { key: "org_chart", label: "Organizasyon Şeması" },
-      { key: "sgk_iskur_notification", label: "SGK/İşkur/Emniyet Bildirimleri" },
-      { key: "safety_instructions", label: "İş Güvenliği Talimatları" },
-      { key: "entry_registration", label: "İşe Giriş İşlemleri" },
-      { key: "documents_upload", label: "Evrakların Bulut'a Yüklenmesi" },
+      { key: "contact_info", label: "Adres Bilgileri, Şahsi E-posta ve Mobil Numarası Bilgi Temini" },
+      { key: "org_chart", label: "Organizasyon Şemasına Eklenmesi ve Yayımı" },
+      { key: "sgk_iskur_notification", label: "SGK, İşkur ve Emniyet Bildirimlerinin Yapılması" },
+      { key: "safety_instructions", label: "İş Kazası Talimatı ve İş Sağlığı Güvenliği Talimatının İmzalatılması" },
+      {
+        key: "entry_registration",
+        label: "İşe Giriş İşlemleri ve Sicil Numarasının Yapılması",
+        hint: "Ramazan Taş imzası olmadan işe giriş yapılamaz.",
+      },
+      { key: "documents_upload", label: "İşe Giriş Evraklarının Bulut'a Yüklenmesi (İK/Belgeler)" },
     ],
   },
   section_4: {
     title: "Sözleşme İşlemleri",
     items: [
-      { key: "contract_signature", label: "İş Sözleşmesi/Zimmet İmzalatılması" },
-      { key: "s4_guidelines_delivery", label: "Yönergelerin Teslimi" },
+      {
+        key: "contract_signature",
+        label: "İş Sözleşmesi, Ekleri ve Zimmet Tutanağının (Ekte Olmalı) İmzalatılması",
+        hint: "Teslimden önce form imzalanmalı. İş sözleşmesi imzalanmadan işe giriş yapılamaz.",
+      },
+      {
+        key: "s4_guidelines_delivery",
+        label: "Yönergelerin Basılı ve Elektronik Olarak Teslimi (İdari, Mali İşler ve Tüm Diğer Yönergeler)",
+        hint: "Yönergeler özel e-posta adresine gönderilmeli ve yazılı olarak teyit alınmalı.",
+      },
     ],
   },
   section_5: {
     title: "IT İşlemleri",
     items: [
-      { key: "computer_setup", label: "Bilgisayar Temini" },
+      {
+        key: "computer_setup",
+        label: "Bilgisayar Temini",
+        hint: "Zimmet formu imzalatıldıktan sonra bilgisayar gönderilmelidir.",
+      },
     ],
   },
   // section_5'ten ayrıldı: QNAP maddesi ayrı bir adımda (Bilgi İşlem Personeli) doldurulur.
   section_5b: {
     title: "IT İşlemleri",
     items: [
-      { key: "qnap_o365_ip", label: "QNAP/O365/IP Telefon Kaydı" },
+      { key: "qnap_o365_ip", label: "QNAP Kaydı, O365 Arşiv ve IP Telefon Kaydı" },
     ],
   },
   section_6: {
     title: "Diğer",
     items: [
-      { key: "smoking_info", label: "Sigara Kullanımı" },
-      { key: "evaluation_calendar", label: "Değerlendirme Form Tarihlerinin Takvime Kaydı" },
+      {
+        key: "smoking_info",
+        label: "Sigara Kullanımı",
+        hint: "Sigara kullanımı olmamalı. Var ise Bekir Korkmaz'a bildirilmeli.",
+      },
+      { key: "evaluation_calendar", label: "2/6/12. Aylarda Değerlendirme Form Tarihlerinin Takvime Kaydedilmesi" },
     ],
   },
 };
+
+/**
+ * Kâğıt formun üst bilgisi (REBV-44): PDF başlığı, revizyon ve formun başındaki
+ * Genel Koordinatör talimatı. Onay ekranında da gösterilir.
+ */
+export interface TrackingFormMeta {
+  title: string;
+  revision: string;
+  intro: string[];
+  introSignedBy: string;
+}
+
+export const ONBOARDING_FORM_META: TrackingFormMeta = {
+  title: "İŞE GİRİŞ İŞLEMLERİ TAKİP FORMU",
+  revision: "REV7 - 03.07.2026",
+  intro: [
+    "Aşağıda bilgileri yazılı personelin giriş işlemleri için ilgililerince yapılacak işlemler aşağıdaki gibidir.",
+    "Formun takibi İnsan Kaynakları Müdürü'nün sorumluluğundadır.",
+    "Formun 5 iş günü içinde tamamlanması için kendisine en hızlı şekilde destek olunmasını önemle rica ederim.",
+  ],
+  introSignedBy: "BEKİR KORKMAZ",
+};
+
+export const SEPARATION_FORM_META: TrackingFormMeta = {
+  title: "İŞTEN ÇIKIŞ İŞLEMLERİ TAKİP FORMU",
+  revision: "REV9 - 03.07.2026",
+  intro: [
+    "Aşağıda bilgileri yazılı personelin çıkış işlemleri için ilgililerince yapılacaklar aşağıdaki gibidir.",
+    "Form tamamlanmadan ÇIKIŞ YAPILAMAZ.",
+    "Formun takibi İnsan Kaynakları Müdürü'nün sorumluluğundadır.",
+    "Formun 2 iş günü içinde tamamlanması için kendisine en hızlı şekilde destek olunmasını önemle rica ederim.",
+  ],
+  introSignedBy: "BEKİR KORKMAZ",
+};
+
+/** Bölüm config'indeki maddeleri anahtarla erişilebilir hale getirir (PDF satırları adı buradan okur). */
+export function checklistItemsByKey(
+  config: Record<string, { title: string; items: ChecklistItem[] }>
+): Record<string, ChecklistItem> {
+  const byKey: Record<string, ChecklistItem> = {};
+  for (const section of Object.values(config)) {
+    for (const item of section.items) byKey[item.key] = item;
+  }
+  return byKey;
+}
 
 export const checklistStatusLabels: Record<ChecklistStatus, string> = {
   DONE: "Yapıldı",
@@ -225,7 +292,13 @@ export function resolveSignerSectionKey(
   return parent && !chainSectionKeys.has(sectionKey) ? parent : sectionKey;
 }
 
-// Separation checklist section tanımları
+// Separation checklist section tanımları.
+// Madde adları ve "Açıklama" kuralları kâğıt formla birebir: İşten Çıkış İşlemleri
+// Takip Formu REV9 (03.07.2026, REBV-44). PDF şablonu da adları buradan okur.
+// Formda tek satır olan "Personel Avans Kontrolü" (Muhasebe / İK) ve "Zimmetli
+// Eşyaların Teslim Alınması" (Hukuk / İK) burada sorumlu başına ayrı maddedir.
+const SEPARATION_TRANSFER_HINT = "Ankara'dan Antalya'daki asistana gönderilmeli.";
+
 export const separationSectionConfig: Record<string, { title: string; items: ChecklistItem[] }> = {
   section_2: {
     title: "Bilgi İşlem İşlemleri",
@@ -237,14 +310,18 @@ export const separationSectionConfig: Record<string, { title: string; items: Che
   section_3: {
     title: "İK İşlemleri",
     items: [
-      { key: "exit_documents", label: "İşten Çıkış Evraklarının Hazırlanması" },
+      {
+        key: "exit_documents",
+        label: "İşten Çıkış Evraklarının Hazırlanması",
+        hint: "Form tamamlanmadan işten çıkış yapılamaz.",
+      },
       { key: "personnel_list_removal", label: "Personel Listesine Çıkış Kaydının Yapılması" },
       { key: "payroll_processing", label: "Bordro ile İlgili İşlemlerin Yapılması" },
       { key: "advance_check", label: "Personel Avans Kontrolü" },
-      { key: "equipment_return", label: "Zimmetli Eşyaların Teslim Alınması / Tutanak" },
+      { key: "equipment_return", label: "Zimmetli Eşyaların Teslim Alınması / Tutanak", hint: SEPARATION_TRANSFER_HINT },
       { key: "uniform_return", label: "Zimmetli Kıyafetlerin Teslimi / Tutanak" },
       { key: "hospital_removal", label: "Anlaşmalı Hastane Kayıtlarından Silinmesi İçin Bildirim Yapılması" },
-      { key: "access_card_return", label: "Ana Bina ve Ofis Giriş Kartı Teslimi" },
+      { key: "access_card_return", label: "Ana Bina ve Ofis Giriş Kartı Teslimi", hint: SEPARATION_TRANSFER_HINT },
       { key: "security_notification", label: "Çalıştığı Lokasyon Güvenliğe Bilgi Verilmesi" },
       { key: "org_chart_removal", label: "Organizasyon Şemasından Çıkartılması" },
       { key: "sgk_notification", label: "SGK ve Emniyet Bildirimlerinin Yapılması" },
@@ -255,7 +332,7 @@ export const separationSectionConfig: Record<string, { title: string; items: Che
     items: [
       { key: "poa_uyap_revocation", label: "Vekaletname, Yetki Belgesi ve UYAP Kaydı Kontrolü / Azli" },
       { key: "mersis_revocation", label: "Mersis Kayıtları Kontrolü / İptali" },
-      { key: "legal_equipment_return", label: "Zimmetli Eşyaların Teslim Alınması / Tutanak" },
+      { key: "legal_equipment_return", label: "Zimmetli Eşyaların Teslim Alınması / Tutanak", hint: SEPARATION_TRANSFER_HINT },
     ],
   },
   section_5: {
@@ -277,7 +354,7 @@ export const separationSectionConfig: Record<string, { title: string; items: Che
   section_6b: {
     title: "IT / İdari İşlemler",
     items: [
-      { key: "qnap_o365_ip_removal", label: "Bilg/QNAP Arşiv ve Sıfırlama O365 Arşiv IP Telefon Kaydı Kaldırılması" },
+      { key: "qnap_o365_ip_removal", label: "Bilg/QNAP Arşiv ve Sıfırlama, O365 Arşiv, IP Telefon Kaydı Kaldırılması" },
     ],
   },
   section_7: {

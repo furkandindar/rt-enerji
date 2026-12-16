@@ -15,12 +15,14 @@ import type { PendingApproval, ChecklistStatus } from "@/lib/approvals/types";
 import type { PreviousStepAttachment } from "@/lib/workflow/types";
 import {
   separationSectionConfig,
+  SEPARATION_FORM_META,
   SEPARATION_SPLIT_SECTIONS,
   checklistStatusLabels,
   getChainSectionKeys,
   resolveChecklistSections,
 } from "@/lib/approvals/constants";
 import { AttachmentList } from "./attachment-list";
+import { TrackingFormIntro } from "./tracking-form-intro";
 
 interface SeparationRequestDetailsProps {
   approval: PendingApproval;
@@ -41,6 +43,7 @@ export function SeparationRequestDetails({ approval, separationSectionKey, previ
 
   return (
     <>
+      <TrackingFormIntro meta={SEPARATION_FORM_META} />
       <div className="grid grid-cols-2 gap-4">
         <div>
           <p className="text-sm font-medium text-muted-foreground">Ayrılan Personel</p>

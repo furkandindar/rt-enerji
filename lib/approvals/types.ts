@@ -404,7 +404,12 @@ export interface PendingApproval {
 
 export interface ChecklistItem {
   key: string;
+  /** Kâğıt formdaki madde adı; ekranda ve PDF'te aynı metin kullanılır. */
   label: string;
+  /** Formun "Açıklama" sütunundaki sabit kural (ör. "İş sözleşmesi imzalanmadan işe giriş yapılamaz."). */
+  hint?: string;
+  /** Açıklama alanının ipucu (ör. masa / telefon numarası istenen maddeler). */
+  notesPlaceholder?: string;
 }
 
 export type ChecklistStatus = "DONE" | "NOT_DONE" | "NA";

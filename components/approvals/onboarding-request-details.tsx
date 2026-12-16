@@ -15,12 +15,14 @@ import type { PendingApproval, ChecklistStatus } from "@/lib/approvals/types";
 import type { PreviousStepAttachment } from "@/lib/workflow/types";
 import {
   onboardingSectionConfig,
+  ONBOARDING_FORM_META,
   ONBOARDING_SPLIT_SECTIONS,
   checklistStatusLabels,
   getChainSectionKeys,
   resolveChecklistSections,
 } from "@/lib/approvals/constants";
 import { AttachmentList } from "./attachment-list";
+import { TrackingFormIntro } from "./tracking-form-intro";
 
 interface OnboardingRequestDetailsProps {
   approval: PendingApproval;
@@ -41,6 +43,7 @@ export function OnboardingRequestDetails({ approval, onboardingSectionKey, previ
 
   return (
     <>
+      <TrackingFormIntro meta={ONBOARDING_FORM_META} />
       <div className="grid grid-cols-2 gap-4">
         <div>
           <p className="text-sm font-medium text-muted-foreground">İşe Başlayacak Kişi</p>

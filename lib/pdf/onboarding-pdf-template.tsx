@@ -4,7 +4,15 @@ import { format } from 'date-fns';
 import { SignatureFont } from '@/lib/signature/types';
 import type { PdfApproval, PdfRequest, PdfRequester, SignatureInfo } from './types';
 import { withOnBehalfNote } from './on-behalf-note';
-import { ONBOARDING_SPLIT_SECTIONS, getChainSectionKeys, resolveSignerSectionKey } from '@/lib/approvals/constants';
+import {
+  ONBOARDING_FORM_META,
+  ONBOARDING_SPLIT_SECTIONS,
+  checklistItemsByKey,
+  getChainSectionKeys,
+  onboardingSectionConfig,
+  resolveSignerSectionKey,
+} from '@/lib/approvals/constants';
+import { formatTrDate } from '@/lib/timezone';
 import path from 'path';
 
 const getLogoPath = () => path.join(process.cwd(), 'public', 'logo.png');
@@ -45,6 +53,12 @@ function makeStyles(density: OnboardingPdfDensity) {
     logoImage: { width: c ? 26 : 30, height: c ? 26 : 30 },
     titleCell: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: c ? 3 : 4 },
     titleText: { fontSize: 12, fontWeight: 700 },
+    revisionCell: { width: 80, padding: c ? 3 : 4, borderLeftWidth: 1, borderColor: colors.black, justifyContent: 'center', alignItems: 'center' },
+    revisionText: { fontSize: 6.5 },
+    // Formun başındaki Genel Koordinatör talimatı
+    introContainer: { borderWidth: 1, borderTopWidth: 0, borderColor: colors.black, paddingVertical: c ? 2 : 3, paddingHorizontal: c ? 4 : 5 },
+    introText: { fontSize: c ? 6.5 : 7 },
+    introSignature: { fontWeight: 700 },
     // Info table
     infoContent: { flexDirection: 'row', borderWidth: 1, borderTopWidth: 0, borderColor: colors.black },
     infoLeftColumn: { width: '50%', borderRightWidth: 1, borderColor: colors.black },
@@ -67,11 +81,14 @@ function makeStyles(density: OnboardingPdfDensity) {
     tableCellLast: { padding: c ? 2 : 3, justifyContent: 'center' },
     tableCellText: { fontSize: c ? 6.5 : 7 },
     tableCellCenter: { fontSize: c ? 6.5 : 7, textAlign: 'center' },
+    // Formun "Açıklama" sütunundaki sabit kural (kâğıt formda kırmızı); yer için madde adının altında
+    hintText: { fontSize: c ? 5.5 : 6, color: colors.red },
     // Approval footer
     approvalContainer: { flexDirection: 'row', borderWidth: 1, borderTopWidth: 0, borderColor: colors.black, minHeight: c ? 44 : 50 },
     approvalColumn: { flex: 1, borderRightWidth: 1, borderColor: colors.black, padding: c ? 4 : 6 },
     approvalColumnLast: { flex: 1, padding: c ? 4 : 6 },
     approvalTitle: { fontSize: 7, fontWeight: 700, textAlign: 'center', marginBottom: 2 },
+    approvalSubtitle: { fontSize: 6, textAlign: 'center' },
     approvalName: { fontSize: 7, textAlign: 'center', marginTop: c ? 2 : 4 },
     signatureText: { fontSize: c ? 12 : 14, color: '#1a365d', textAlign: 'center' },
     signatureTextSmall: { fontSize: c ? 7 : 8, color: '#1a365d', textAlign: 'center' as const },
@@ -114,43 +131,43 @@ const getStatusIcon = (status: string | null) => {
   return Icon ? <Icon /> : null;
 };
 
-interface ChecklistItem {
-  label: string;
-  statusKey: string;
-  notesKey: string;
-  sectionKey: string; // maps to workflow_step.form_section_key
+interface PdfChecklistRow {
+  key: string;        // onboardingSectionConfig madde anahtarı (`${key}_status` / `${key}_notes`)
+  sectionKey: string; // maddeyi dolduran adımın form_section_key'i
 }
 
-// Flat checklist - all items in a single sequential list (matching the screenshot layout)
-// sectionKey maps each item to the workflow step that fills it
-// section_1: IK (requester), section_2: Genel Müdür/CEO, section_3: IK (requester)
-// section_4: Muhasebe Müdürü, section_5: İdari İşler Müdürü, section_6: Finans Uzmanı
-// section_5b: QNAP maddesi (section_5'ten ayrıldı; adımı zincirde yoksa section_5 imzalar)
-const checklistItems: ChecklistItem[] = [
-  { label: 'Sigara Kullanımı', statusKey: 'smoking_info_status', notesKey: 'smoking_info_notes', sectionKey: 'section_6' },
-  { label: 'İşten Çıkış Sebebi Kontrolü (Daha Önce Çalışanlar İçin)', statusKey: 'exit_reason_check_status', notesKey: 'exit_reason_check_notes', sectionKey: 'section_3' },
-  { label: "CV'de Yazan Şirketlerin SGK Hizmet Dökümü İle Kontrolü", statusKey: 'sgk_verification_status', notesKey: 'sgk_verification_notes', sectionKey: 'section_3' },
-  { label: 'PDKS Kayıtları / Kart Tanımı', statusKey: 'pdks_card_status', notesKey: 'pdks_card_notes', sectionKey: 'section_3' },
-  { label: 'Mail Adresinin Açılması', statusKey: 'mail_setup_status', notesKey: 'mail_setup_notes', sectionKey: 'section_2' },
-  { label: 'Ekleneceği Mail/Sharepoint/Bulut Grupları', statusKey: 'mail_groups_status', notesKey: 'mail_groups_notes', sectionKey: 'section_2' },
-  { label: 'Bilgisayar Temini', statusKey: 'computer_setup_status', notesKey: 'computer_setup_notes', sectionKey: 'section_5' },
-  { label: 'QNAP Kaydı, O365 Arşiv ve IP Telefon Kaydı', statusKey: 'qnap_o365_ip_status', notesKey: 'qnap_o365_ip_notes', sectionKey: 'section_5b' },
-  { label: 'İş Sözleşmesi, ekleri ve zimmet tutanağın (ekte olmak) imzalatılması', statusKey: 'contract_signature_status', notesKey: 'contract_signature_notes', sectionKey: 'section_4' },
-  { label: 'Yönergelerin Basılı ve Elektronik Olarak Teslimi (İdari, mali işler ve tüm diğer tüm yönergeler)', statusKey: 's4_guidelines_delivery_status', notesKey: 's4_guidelines_delivery_notes', sectionKey: 'section_4' },
-  { label: 'Kırtasiye Taleplerinin Yapılması', statusKey: 'stationery_request_status', notesKey: 'stationery_request_notes', sectionKey: 'section_3' },
-  { label: 'Masa / Dolap Tanımı', statusKey: 'desk_cabinet_status', notesKey: 'desk_cabinet_notes', sectionKey: 'section_3' },
-  { label: 'Sabit Telefon Temini ve Tanımı', statusKey: 'phone_setup_status', notesKey: 'phone_setup_notes', sectionKey: 'section_3' },
-  { label: 'İşe Alım Duyurusu', statusKey: 'hiring_announcement_status', notesKey: 'hiring_announcement_notes', sectionKey: 'section_3' },
-  { label: 'Anlaşmalı Hastaneye Yeni Personel Bildirimi', statusKey: 'hospital_notification_status', notesKey: 'hospital_notification_notes', sectionKey: 'section_3' },
-  { label: 'Personele, Hastaneye İlişkin Haklarının Bildirimi', statusKey: 'hospital_rights_notification_status', notesKey: 'hospital_rights_notification_notes', sectionKey: 'section_3' },
-  { label: 'Adres Bilgileri ve Mobil Numarası ve Şahsi e-posta bilgisi', statusKey: 'contact_info_status', notesKey: 'contact_info_notes', sectionKey: 'section_3' },
-  { label: 'Organizasyon Şemasına Eklenmesi ve Yayımı', statusKey: 'org_chart_status', notesKey: 'org_chart_notes', sectionKey: 'section_3' },
-  { label: 'SGK, İşkur ve Emniyet Bildirimlerinin Yapılması', statusKey: 'sgk_iskur_notification_status', notesKey: 'sgk_iskur_notification_notes', sectionKey: 'section_3' },
-  { label: 'İş Kazası Talimatı ve İş Sağlığı Güvenliği Talimatının İmzalatılması', statusKey: 'safety_instructions_status', notesKey: 'safety_instructions_notes', sectionKey: 'section_3' },
-  { label: '2/6/12. Aylarda Değerlendirme Form Tarihlerinin Takvime Kaydedilmesi', statusKey: 'evaluation_calendar_status', notesKey: 'evaluation_calendar_notes', sectionKey: 'section_6' },
-  { label: 'İşe Giriş İşlemleri ve Sicil Numarasının Yapılması', statusKey: 'entry_registration_status', notesKey: 'entry_registration_notes', sectionKey: 'section_3' },
-  { label: "İşe Giriş Evraklarının Bulut'a Yüklenmesi (İK/Belgeler)", statusKey: 'documents_upload_status', notesKey: 'documents_upload_notes', sectionKey: 'section_3' },
+// Kâğıt formdaki sıra (İşe Giriş İşlemleri Takip Formu REV7). Madde adı ve
+// "Açıklama" kuralı onay ekranıyla aynı kaynaktan (onboardingSectionConfig) gelir.
+// section_1/3: İK (talep eden), section_2: Genel Müdür, section_4: Hukuk,
+// section_5: İdari İşler, section_5b: Bilgi İşlem (QNAP; adımı zincirde yoksa section_5 imzalar),
+// section_6: Asistan.
+const checklistRows: PdfChecklistRow[] = [
+  { key: 'smoking_info', sectionKey: 'section_6' },
+  { key: 'exit_reason_check', sectionKey: 'section_3' },
+  { key: 'sgk_verification', sectionKey: 'section_3' },
+  { key: 'pdks_card', sectionKey: 'section_3' },
+  { key: 'mail_setup', sectionKey: 'section_2' },
+  { key: 'mail_groups', sectionKey: 'section_2' },
+  { key: 'computer_setup', sectionKey: 'section_5' },
+  { key: 'qnap_o365_ip', sectionKey: 'section_5b' },
+  { key: 'contract_signature', sectionKey: 'section_4' },
+  { key: 's4_guidelines_delivery', sectionKey: 'section_4' },
+  { key: 'stationery_request', sectionKey: 'section_3' },
+  { key: 'desk_cabinet', sectionKey: 'section_3' },
+  { key: 'phone_setup', sectionKey: 'section_3' },
+  { key: 'hiring_announcement', sectionKey: 'section_3' },
+  { key: 'hospital_notification', sectionKey: 'section_3' },
+  { key: 'hospital_rights_notification', sectionKey: 'section_3' },
+  { key: 'contact_info', sectionKey: 'section_3' },
+  { key: 'org_chart', sectionKey: 'section_3' },
+  { key: 'sgk_iskur_notification', sectionKey: 'section_3' },
+  { key: 'safety_instructions', sectionKey: 'section_3' },
+  { key: 'evaluation_calendar', sectionKey: 'section_6' },
+  { key: 'entry_registration', sectionKey: 'section_3' },
+  { key: 'documents_upload', sectionKey: 'section_3' },
 ];
+
+const ITEMS_BY_KEY = checklistItemsByKey(onboardingSectionConfig);
 
 interface OnboardingRequest {
   employee_name?: string | null;
@@ -218,7 +235,15 @@ export const OnboardingPDFTemplate: React.FC<OnboardingPDFTemplateProps> = ({
         {/* Header */}
         <View style={styles.headerContainer}>
           <View style={styles.logoCell}><Image src={getLogoPath()} style={styles.logoImage} /></View>
-          <View style={styles.titleCell}><Text style={styles.titleText}>İŞE GİRİŞ TAKİP FORMU</Text></View>
+          <View style={styles.titleCell}><Text style={styles.titleText}>{ONBOARDING_FORM_META.title}</Text></View>
+          <View style={styles.revisionCell}><Text style={styles.revisionText}>{ONBOARDING_FORM_META.revision}</Text></View>
+        </View>
+
+        {/* Formun başındaki talimat */}
+        <View style={styles.introContainer}>
+          <Text style={styles.introText}>
+            {ONBOARDING_FORM_META.intro.join(' ')} <Text style={styles.introSignature}>— {ONBOARDING_FORM_META.introSignedBy}</Text>
+          </Text>
         </View>
 
         {/* Temel Bilgiler */}
@@ -232,8 +257,8 @@ export const OnboardingPDFTemplate: React.FC<OnboardingPDFTemplateProps> = ({
           <View style={styles.infoRightColumn}>
             <View style={styles.infoRow}><View style={styles.infoLabelCell}><Text style={styles.labelText}>Bağlı Olduğu Yönetici</Text></View><View style={styles.infoValueCell}><Text style={styles.valueText}>{onboardingRequest.reporting_manager || '-'}</Text></View></View>
             <View style={styles.infoRow}><View style={styles.infoLabelCell}><Text style={styles.labelText}>İşe Giriş Tarihi</Text></View><View style={styles.infoValueCell}><Text style={styles.valueText}>{onboardingRequest.start_date ? format(new Date(onboardingRequest.start_date), 'dd/MM/yyyy') : '-'}</Text></View></View>
-            <View style={styles.infoRow}><View style={styles.infoLabelCell}><Text style={styles.labelText}>Zaman Aralığı</Text></View><View style={styles.infoValueCell}><Text style={styles.valueText}>{onboardingRequest.employment_period || '-'}</Text></View></View>
-            <View style={styles.infoRowLast}><View style={styles.infoLabelCell}><Text style={styles.labelText}>İş Tanımı</Text></View><View style={styles.infoValueCell}><Text style={styles.valueText}>{onboardingRequest.job_description || '-'}</Text></View></View>
+            <View style={styles.infoRow}><View style={styles.infoLabelCell}><Text style={styles.labelText}>{'Şirketimizde Bulunacağı\nZaman Aralığı'}</Text></View><View style={styles.infoValueCell}><Text style={styles.valueText}>{onboardingRequest.employment_period || '-'}</Text></View></View>
+            <View style={styles.infoRowLast}><View style={styles.infoLabelCell}><Text style={styles.labelText}>İş Tanımı / Kapsamı / Kodu</Text></View><View style={styles.infoValueCell}><Text style={styles.valueText}>{onboardingRequest.job_description || '-'}</Text></View></View>
           </View>
         </View>
 
@@ -248,18 +273,20 @@ export const OnboardingPDFTemplate: React.FC<OnboardingPDFTemplateProps> = ({
             <View style={{ ...styles.tableHeaderCellLast, flex: 1 }}><Text style={styles.tableHeaderText}>AÇIKLAMA</Text></View>
           </View>
           {/* Table Rows */}
-          {checklistItems.map((item, index) => {
-            const isLast = index === checklistItems.length - 1;
+          {checklistRows.map((row, index) => {
+            const item = ITEMS_BY_KEY[row.key];
+            const isLast = index === checklistRows.length - 1;
             const rowStyle = isLast ? styles.tableRowLast : styles.tableRow;
-            const signerSectionKey = resolveSignerSectionKey(item.sectionKey, ONBOARDING_SPLIT_SECTIONS, chainSectionKeys);
+            const signerSectionKey = resolveSignerSectionKey(row.sectionKey, ONBOARDING_SPLIT_SECTIONS, chainSectionKeys);
             const sectionEmployeeId = sectionToEmployeeId[signerSectionKey];
             return (
-              <View key={index} style={rowStyle}>
+              <View key={row.key} style={rowStyle}>
                 <View style={{ ...styles.tableCell, width: 22 }}><Text style={styles.tableCellCenter}>{index + 1}</Text></View>
-                <View style={{ ...styles.tableCell, width: 230 }}><Text style={styles.tableCellText}>{item.label}</Text></View>
-                <View style={{ ...styles.tableCell, width: 45, alignItems: 'center' }}>{getStatusIcon(onboardingRequest[item.statusKey] ?? null)}</View>
+                <View style={{ ...styles.tableCell, width: 230 }}><Text style={styles.tableCellText}>{item.label}</Text>
+                  {item.hint ? <Text style={styles.hintText}>{item.hint}</Text> : null}</View>
+                <View style={{ ...styles.tableCell, width: 45, alignItems: 'center' }}>{getStatusIcon(onboardingRequest[`${row.key}_status`] ?? null)}</View>
                 <View style={{ ...styles.tableCell, width: 80, alignItems: 'center' }}>{sectionEmployeeId ? renderSignature(sectionEmployeeId, true, sectionToStatus[signerSectionKey]) : null}</View>
-                <View style={{ ...styles.tableCellLast, flex: 1 }}><Text style={styles.tableCellText}>{onboardingRequest[item.notesKey] || ''}</Text></View>
+                <View style={{ ...styles.tableCellLast, flex: 1 }}><Text style={styles.tableCellText}>{onboardingRequest[`${row.key}_notes`] || ''}</Text></View>
               </View>
             );
           })}
@@ -274,9 +301,13 @@ export const OnboardingPDFTemplate: React.FC<OnboardingPDFTemplateProps> = ({
           {/* FORM İÇERİĞİ KONTROLÜ - second-to-last approver */}
           <View style={styles.approvalColumn}>
             <Text style={styles.approvalTitle}>FORM İÇERİĞİ KONTROLÜ</Text>
+            <Text style={styles.approvalSubtitle}>ASİSTAN · TARİH VE İMZA</Text>
             {secondToLastApproval ? (
               <>
-                <Text style={styles.approvalName}>{secondToLastApproval.approver.first_name} {secondToLastApproval.approver.last_name}</Text>
+                <Text style={styles.approvalName}>
+                  {secondToLastApproval.approver.first_name} {secondToLastApproval.approver.last_name}
+                  {secondToLastApproval.status === 'APPROVED' && secondToLastApproval.decided_at ? ` · ${formatTrDate(secondToLastApproval.decided_at)}` : ''}
+                </Text>
                 {renderSignature(secondToLastApproval.approver.id, false, secondToLastApproval.status)}
               </>
             ) : null}
@@ -284,6 +315,7 @@ export const OnboardingPDFTemplate: React.FC<OnboardingPDFTemplateProps> = ({
           {/* ONAY - last approver */}
           <View style={styles.approvalColumnLast}>
             <Text style={styles.approvalTitle}>ONAY</Text>
+            <Text style={styles.approvalSubtitle}>GENEL KOORDİNATÖR</Text>
             {lastApproval ? (
               <>
                 <Text style={styles.approvalName}>{lastApproval.approver.first_name} {lastApproval.approver.last_name}</Text>
