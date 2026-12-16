@@ -45,6 +45,7 @@ export const PROCESS_CODE_TO_FILENAME: Record<string, string> = {
   COMPARISON_FORM:           'MUKAYESE',
   EXPENSE_FORM:              'HARCAMA',
   STAMP_APPROVAL:            'KASE-ONAY',
+  CONTRACT_COVER:            'SOZLESME',
 };
 
 // ----------------------------------------------------------------------------

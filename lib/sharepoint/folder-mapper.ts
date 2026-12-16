@@ -61,6 +61,9 @@ export const FIXED_ROUTE_FOLDERS: Record<string, string> = {
   EMPLOYEE_ONBOARDING_APPROVAL: "İnsan Kaynakları/Birim Süreçleri/İşe Giriş Onay Formu",
   EMPLOYEE_SEPARATION_APPROVAL: "İnsan Kaynakları/Birim Süreçleri/İşten Çıkış Onay Formu",
   SALARY_ADVANCE:            "İnsan Kaynakları/Birim Süreçleri/Maaş Avans Talebi",
+  // REBV-46 (Saadet, comment 10833): belgeler Hukuk Birimi'nin alanında; yalnız
+  // birleşik nihai belge (YKB imzalı kapak + kaşeli belgeler + Mukayese + Olur) gider
+  CONTRACT_COVER:            "Hukuk Müşavirliği/Birim Süreçleri/Sözleşme Kapağı",
 };
 
 // ============================================================================

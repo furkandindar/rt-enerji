@@ -17,6 +17,8 @@ import {
   enqueueSharePointSyncFromStorage,
 } from "@/lib/sharepoint/enqueue-sync";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
+import { CONTRACT_COVER_CODE } from "@/lib/contract-cover/constants";
+import { buildContractPackage } from "@/lib/contract-cover/documents";
 
 // Onay/red kararının yan etkileri: PDF (kaşe dahil), bildirim, e-posta, @anma.
 // Karar ucu (PATCH /api/approvals/[id]) talebi senkron ilerletir ve yanıtı hemen
@@ -136,11 +138,19 @@ async function runPostDecisionEffects(p: PostDecisionParams): Promise<void> {
     case "ENTERED_COMPLETION": {
       // Onay PDF'i (gerçekleşen tarihler henüz boş). SharePoint'e gitmez: enqueue
       // terminal olmayan statüleri atlar. Storage'daki ara PDF imza/tarama için gerekli.
+      // Sözleşme Kapağı: kapak + GM adımında kaşelenmiş belgeler + Mukayese + Olur (REBV-46).
       try {
-        const pdfPath = await buildAndUploadRequestPDF({ requestId: p.requestId, supabase: db });
-        console.log("Approval phase PDF uploaded:", pdfPath);
+        if (workflowCode === CONTRACT_COVER_CODE) {
+          const pkg = await buildContractPackage({ requestId: p.requestId, mode: "approval" });
+          console.log("Contract cover approval package uploaded:", pkg.path);
+        } else {
+          const pdfPath = await buildAndUploadRequestPDF({ requestId: p.requestId, supabase: db });
+          console.log("Approval phase PDF uploaded:", pdfPath);
+        }
       } catch (pdfError) {
         console.error("Error generating approval phase PDF:", pdfError);
+        const message = pdfError instanceof Error ? pdfError.message : String(pdfError);
+        await db.from("requests").update({ pdf_status: "failed", pdf_last_error: message }).eq("id", p.requestId);
       }
 
       await notifyRequestApproved(db, p.requesterEmployeeId, p.requestId, workflowName, stampSubject, extras);
@@ -167,6 +177,20 @@ async function runPostDecisionEffects(p: PostDecisionParams): Promise<void> {
           console.log("Final PDF uploaded:", pdfPath);
         } catch (pdfError) {
           console.error("Error generating final PDF:", pdfError);
+        }
+      } else if (workflowCode === CONTRACT_COVER_CODE) {
+        // Sözleşme Kapağı: YKB imzalı kapak taraması + kaşeli belgeler + Mukayese + Olur
+        // → tek birleşik arşiv (Saadet, 10819 s.11). Tarama signed_cover_path'te saklanır.
+        try {
+          const archive = await buildContractPackage({ requestId: p.requestId, mode: "archive" });
+          const requestId = p.requestId;
+          archiveLater("contract-cover", () =>
+            enqueueSharePointSync({ requestId, pdfBuffer: archive.buffer, supabasePdfPath: archive.path })
+          );
+        } catch (archiveError) {
+          console.error("Error building contract cover archive:", archiveError);
+          const message = archiveError instanceof Error ? archiveError.message : String(archiveError);
+          await db.from("requests").update({ pdf_status: "failed", pdf_last_error: message }).eq("id", p.requestId);
         }
       } else {
         // ykb_signed_pdf adımı: pdf_path'te asistanın yüklediği ıslak imzalı tarama

@@ -6,6 +6,7 @@ import {
   ARCHIVE_TYPE_TOKENS,
   buildArchiveFileName,
   isArchivableStatus,
+  slugifyTr,
 } from "@/lib/pdf/file-naming";
 import { buildArchiveFolderPath, resolveArchiveBase } from "./folder-mapper";
 import type { Database } from "@/lib/database.types";
@@ -27,7 +28,15 @@ export interface RequestUploadContext {
   requesterLastName: string | null;
   departmentCode: string | null;   // organizational_units.code (aktif primary pozisyon)
   departmentName: string | null;   // organizational_units.name
+  /**
+   * Dosya adındaki tür eki — ARCHIVE_TYPE_TOKENS'tan önce gelir. Sözleşme Kapağı'nda
+   * hazırlayanın girdiği "Sözleşme No / Adı" (REBV-46 comment 10833).
+   */
+  typeToken?: string | null;
 }
+
+/** Arşiv dosya adındaki sözleşme no/adı ekinin üst sınırı (SharePoint yol uzunluğu) */
+const CONTRACT_NO_TOKEN_MAX = 60;
 
 export interface ArchiveTarget {
   folderPath: string;
@@ -76,10 +85,23 @@ export async function fetchRequestUploadContext(
 
   const requester = pickRequester(data.requester);
   const department = pickDepartment(data.requester);
+  const workflowCode = pickWorkflowCode(data.workflow_definition);
+
+  // Sözleşme Kapağı: dosya adına hazırlayanın girdiği sözleşme no/adı girer
+  let typeToken: string | null = null;
+  if (workflowCode === "CONTRACT_COVER") {
+    const { data: cc } = await supabaseAdmin
+      .from("contract_cover_requests")
+      .select("contract_no")
+      .eq("request_id", requestId)
+      .maybeSingle();
+    const token = slugifyTr(cc?.contract_no ?? "").slice(0, CONTRACT_NO_TOKEN_MAX).replace(/-+$/, "");
+    typeToken = token || null;
+  }
 
   return {
     requestNo: data.request_no,
-    workflowCode: pickWorkflowCode(data.workflow_definition),
+    workflowCode,
     status: data.status as RequestStatus,
     createdAt: data.created_at,
     completedAt: data.completed_at ?? null,
@@ -88,6 +110,7 @@ export async function fetchRequestUploadContext(
     requesterLastName: requester.last_name,
     departmentCode: department.code,
     departmentName: department.name,
+    typeToken,
   };
 }
 
@@ -135,7 +158,7 @@ export function deriveArchiveTarget(
     department_code: ctx.departmentCode,
     department_name: ctx.departmentName,
     status: ctx.status,
-    type_token: ctx.workflowCode ? ARCHIVE_TYPE_TOKENS[ctx.workflowCode] ?? null : null,
+    type_token: ctx.typeToken ?? (ctx.workflowCode ? ARCHIVE_TYPE_TOKENS[ctx.workflowCode] ?? null : null),
   });
 
   return { folderPath, fileName, fullPath: `${folderPath}/${fileName}` };

@@ -1,5 +1,6 @@
 // İşe Giriş / İşten Çıkış ONAY formlarının API işleyicileri (sunucu).
 // İki form aynı akışı izler; route dosyaları yalnız yapılandırmayı bağlar.
+// Sözleşme Kapağı (REBV-46) da aynı işleyicileri kullanır (lib/contract-cover/api-config.ts).
 //
 // Tüm okuma/yazma RLS'li client ile yapılır (görünürlük DB'de: can_view_workflow_requests).
 // Talep oluşturma İK departmanına (workflow_initiators) ve workflows.start_any (Admin, Yönetici) iznine açık (canStartWorkflow).
@@ -24,7 +25,7 @@ import { can } from "@/lib/auth/permissions";
 
 export interface HrApprovalApiConfig<T extends object> {
   workflowCode: string;
-  detailTable: "onboarding_approval_requests" | "separation_approval_requests";
+  detailTable: "onboarding_approval_requests" | "separation_approval_requests" | "contract_cover_requests";
   /** Select'teki ilişki adı (ör. "onboarding_approval_request") */
   relation: string;
   /** Liste uçlarında dönen detay kolonları — ücret/tutar YOK */
@@ -33,6 +34,8 @@ export interface HrApprovalApiConfig<T extends object> {
   context: string;
   /** Gövde doğrulaması (POST ve PATCH aynı tam payload) */
   parse: (raw: unknown) => ParseResult<T>;
+  /** Opsiyonel DB'li doğrulama (POST + PATCH, parse'tan sonra); hata mesajı → 400 */
+  validate?: (supabase: Awaited<ReturnType<typeof createClient>>, data: T) => Promise<string | null>;
 }
 
 async function getAppUser(supabase: Awaited<ReturnType<typeof createClient>>) {
@@ -110,6 +113,8 @@ export function createCreateHandler<T extends object>(cfg: HrApprovalApiConfig<T
 
       const parsed = cfg.parse(await request.json().catch(() => null));
       if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
+      const invalid = cfg.validate ? await cfg.validate(supabase, parsed.data) : null;
+      if (invalid) return NextResponse.json({ error: invalid }, { status: 400 });
 
       const workflowDef = await getWorkflowDefinitionByCode(supabase, cfg.workflowCode);
       if (!workflowDef) return NextResponse.json({ error: "Workflow not found" }, { status: 400 });
@@ -210,6 +215,8 @@ export function createUpdateHandler<T extends object>(cfg: HrApprovalApiConfig<T
 
       const parsed = cfg.parse(await request.json().catch(() => null));
       if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
+      const invalid = cfg.validate ? await cfg.validate(supabase, parsed.data) : null;
+      if (invalid) return NextResponse.json({ error: invalid }, { status: 400 });
 
       const { data: req } = await supabase
         .from("requests")

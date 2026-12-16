@@ -6,9 +6,12 @@ import { getApprovalDetailSelect, getTypeJoinKey } from "@/lib/my-requests/serve
 import { getRequestContentAccess, applyRestrictedContentView } from "@/lib/workflow/content-access";
 import { attachLeaveCompensation } from "@/lib/leave/compensation";
 import { isValidYkbSignedPdfPath } from "@/lib/storage/ykb-signed-pdf-path";
-import { resolveActingRights, NO_ACTING_RIGHTS } from "@/lib/workflow/delegation";
+import { resolveActingRights, NO_ACTING_RIGHTS, getEmployeeFullName } from "@/lib/workflow/delegation";
 import { parseMentionIds } from "@/lib/workflow/mentions-shared";
 import { schedulePostDecisionEffects, type DecisionOutcome } from "@/lib/workflow/post-decision-effects";
+import { CONTRACT_SECTION } from "@/lib/contract-cover/constants";
+import { parseStampDutyInput } from "@/lib/contract-cover/forms";
+import { ContractStampError, stampContractDocuments } from "@/lib/contract-cover/documents";
 
 // Karar sonrası PDF gen + merge + Storage upload + bildirim/e-posta + SharePoint enqueue
 // yanıttan sonra after() içinde çalışır (lib/workflow/post-decision-effects.ts) ve
@@ -192,7 +195,7 @@ export async function PATCH(
     const { id } = await params;
     const body = await request.json();
 
-    const { decision, comment, hr_fields, salary_consent_fields, onboarding_fields, separation_fields, travel_completion_fields, signature_data_url, ykb_signed_pdf_path } = body as {
+    const { decision, comment, hr_fields, salary_consent_fields, onboarding_fields, separation_fields, travel_completion_fields, signature_data_url, ykb_signed_pdf_path, contract_stamp_duty_fields } = body as {
       decision: 'APPROVED' | 'REJECTED';
       comment?: string;
       hr_fields?: {
@@ -219,6 +222,8 @@ export async function PATCH(
       };
       signature_data_url?: string;
       ykb_signed_pdf_path?: string;
+      /** Sözleşme Kapağı — Muhasebe Müdürü damga vergisi adımı (REBV-46) */
+      contract_stamp_duty_fields?: unknown;
     };
 
     if (!decision || !['APPROVED', 'REJECTED'].includes(decision)) {
@@ -366,6 +371,38 @@ export async function PATCH(
             error: `Zorunlu ek dosyalar yüklenmemiş: ${missingLabels}`,
           }, { status: 400 });
         }
+      }
+    }
+
+    // 2c. Sözleşme Kapağı — Genel Müdür kaşe + imza adımı (REBV-46). Kaşe üstü kanvas imzası
+    // zorunlu; sözleşme + ekler + İletişim Formu kaşeleme KARAR KAYDEDİLMEDEN önce yapılır:
+    // okunamayan PDF / eksik sözleşme varsa onay verilmez, GM nedeni hemen görür.
+    if (decision === 'APPROVED' && stepData.form_section_key === CONTRACT_SECTION.STAMP_SIGN) {
+      const sig = signature_data_url?.trim() ?? "";
+      if (!sig.startsWith("data:image/png;base64,") || sig.length < 100) {
+        return NextResponse.json({ error: "Sözleşme, kaşe üzerine imza çizilmeden onaylanamaz" }, { status: 400 });
+      }
+      let onBehalfNote: string | undefined;
+      if (acting.isDelegate && acting.onBehalfOfEmployeeId) {
+        const [delegatorName, actorName] = await Promise.all([
+          getEmployeeFullName(serviceDb, acting.onBehalfOfEmployeeId),
+          getEmployeeFullName(serviceDb, appUser.employee_id),
+        ]);
+        onBehalfNote = `${delegatorName ?? "Onaycı"} adına vekaleten: ${actorName ?? "vekil"}`;
+      }
+      try {
+        await stampContractDocuments({
+          requestId: requestData.id,
+          signatureDataUrl: sig,
+          signerEmployeeId: appUser.employee_id,
+          onBehalfNote,
+        });
+      } catch (stampError) {
+        if (stampError instanceof ContractStampError) {
+          return NextResponse.json({ error: stampError.message }, { status: 400 });
+        }
+        console.error("Error stamping contract documents:", stampError);
+        return NextResponse.json({ error: "Belgeler kaşelenemedi, lütfen tekrar deneyin." }, { status: 500 });
       }
     }
 
@@ -584,6 +621,33 @@ export async function PATCH(
         }
 
         console.log("Travel completion fields updated successfully");
+      }
+    }
+
+    // 3f. Sözleşme Kapağı — Muhasebe Müdürü damga vergisi tutarı + paylaşımı (REBV-46).
+    // Kolonlar oturuma kapalı (kolon düzeyi yetki); burada service role ile yazılır.
+    if (
+      decision === 'APPROVED' &&
+      stepData.action_type === 'FILL_AND_SIGN' &&
+      stepData.form_section_key === CONTRACT_SECTION.STAMP_DUTY
+    ) {
+      const parsedDuty = parseStampDutyInput(contract_stamp_duty_fields);
+      if (!parsedDuty.ok) {
+        return NextResponse.json({ error: parsedDuty.error }, { status: 400 });
+      }
+      const { data: dutyRows, error: dutyError } = await serviceDb
+        .from("contract_cover_requests")
+        .update({
+          ...parsedDuty.data,
+          stamp_duty_entered_by_employee_id: appUser.employee_id,
+          stamp_duty_entered_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        })
+        .eq("request_id", requestData.id)
+        .select("id");
+      if (dutyError || !dutyRows?.length) {
+        console.error("Error saving contract stamp duty:", dutyError);
+        return NextResponse.json({ error: "Damga vergisi bilgileri kaydedilemedi" }, { status: 500 });
       }
     }
 

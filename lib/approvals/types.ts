@@ -1,5 +1,6 @@
 import { SignatureFont } from "@/lib/signature/types";
 import type { OnboardingApprovalRecord, SeparationApprovalRecord } from "@/lib/hr-approval/display";
+import type { ContractCoverRecord } from "@/lib/contract-cover/display";
 import type { LeaveCompensationView } from "@/lib/leave/compensation-shared";
 
 export interface EmployeePosition {
@@ -202,6 +203,8 @@ export interface PendingApproval {
     // İK Onay formları (maaş içerir) — tam satır yalnız detay select'inde gelir
     onboarding_approval_request?: OnboardingApprovalRecord | null;
     separation_approval_request?: SeparationApprovalRecord | null;
+    // Sözleşme Kapağı (REBV-46)
+    contract_cover_request?: ContractCoverRecord | null;
     request_form_request?: {
       id: string;
       requester_name: string;

@@ -15,6 +15,7 @@ import { ComparisonFormPDFTemplate } from './comparison-form-pdf-template';
 import { ExpenseFormPDFTemplate } from './expense-form-pdf-template';
 import { OnboardingApprovalPDFTemplate } from './onboarding-approval-pdf-template';
 import { SeparationApprovalPDFTemplate } from './separation-approval-pdf-template';
+import { ContractCoverPDFTemplate } from './contract-cover-pdf-template';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { SignatureFont, DEFAULT_SIGNATURE_FONT } from '@/lib/signature/types';
 import type { PdfApproval, SignatureInfo } from './types';
@@ -96,6 +97,7 @@ export async function generateRequestPDF(
         *,
         items:expense_items(*)
       ),
+      contract_cover_request:contract_cover_requests(*, company:companies(id, name)),
       approvals:request_approvals(
         id,
         status,
@@ -283,6 +285,15 @@ export async function generateRequestPDF(
     pdfDocument = React.createElement(SeparationApprovalPDFTemplate, {
       request,
       separationApprovalRequest: request.separation_approval_request,
+      approvals,
+      signatures,
+    }) as React.ReactElement<DocumentProps>;
+  } else if (request.contract_cover_request) {
+    // Sözleşme Kapağı (REBV-46) — Sözleşme Özet Bilgi / İmza Formu; İletişim Formu
+    // ayrı belgedir (lib/pdf/contract-contact-form.ts)
+    pdfDocument = React.createElement(ContractCoverPDFTemplate, {
+      request,
+      contractRequest: request.contract_cover_request,
       approvals,
       signatures,
     }) as React.ReactElement<DocumentProps>;

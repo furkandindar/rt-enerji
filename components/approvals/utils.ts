@@ -33,6 +33,7 @@ export interface RequestSummarySource {
   accounting_approval_cover_request?: { subject: string; document_no?: string | null } | null;
   mukayese_request?: { subject: string } | null;
   expense_request?: { project_name: string } | null;
+  contract_cover_request?: { contract_no?: string | null; project_name: string; counterparty_name: string } | null;
 }
 
 export const getRequestSummary = (request: RequestSummarySource): string => {
@@ -85,6 +86,10 @@ export const getRequestSummary = (request: RequestSummarySource): string => {
   }
   if (request.expense_request) {
     return request.expense_request.project_name || "-";
+  }
+  if (request.contract_cover_request) {
+    const cc = request.contract_cover_request;
+    return cc.contract_no || [cc.project_name, cc.counterparty_name].filter(Boolean).join(" — ") || "-";
   }
   return "-";
 };

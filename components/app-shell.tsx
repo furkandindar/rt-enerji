@@ -47,6 +47,7 @@ const BREADCRUMB_LABELS: Record<string, string> = {
   "accounting-approval-cover": "Onay Kapağı Muhasebe",
   "finance-approval-cover": "Onay Kapağı Finans",
   "approval-letter": "Olur Yazısı",
+  "contract-cover": "Sözleşme Kapağı",
   onboarding: "İşe Giriş",
   // Organizasyon
   employees: "Çalışanlar",

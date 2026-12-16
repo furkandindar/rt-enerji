@@ -572,6 +572,7 @@ if (request.[process]_request) {
 |-------|---------|-------------|
 | Maaş Avans Talebi | [salary-advance.md](./salary-advance.md) | Düşük |
 | Yıllık İzin Talebi | (mevcut sistem) | Düşük |
+| Sözleşme Kapağı (çok slotlu ek, onay adımında doldurulan alan, ayrı ikinci PDF) | [contract-cover.md](./contract-cover.md) | Yüksek |
 
 ---
 

@@ -32,6 +32,7 @@ import {
 import type { WorkflowStepAttachmentConfig, RequestAttachment } from "@/lib/workflow/types";
 import type { ChecklistStatus, ChecklistItem, SignatureInfo, PendingApproval } from "@/lib/approvals/types";
 import { LEAVE_WAGE_LABEL, parseLeaveWageInput } from "@/lib/leave/compensation-shared";
+import { StampDutyStepForm, type ContractStampDutyState } from "@/components/contract-cover/stamp-duty-step-form";
 
 interface ApprovalActionsProps {
   // Teyit penceresindeki özet için
@@ -107,6 +108,9 @@ interface ApprovalActionsProps {
   ykbSignedPdfFileName: string | null;
   setYkbSignedPdfFileName: (value: string | null) => void;
 
+  // Sözleşme Kapağı — Muhasebe Müdürü damga vergisi adımı (değilse null)
+  contractStampDuty: ContractStampDutyState | null;
+
   // Actions
   canApprove: boolean;
   isSubmitting: boolean;
@@ -163,6 +167,7 @@ signatureDataUrl,
   setYkbSignedPdfPath,
   ykbSignedPdfFileName,
   setYkbSignedPdfFileName,
+  contractStampDuty,
   canApprove,
   isSubmitting,
   handleDecision,
@@ -223,6 +228,9 @@ signatureDataUrl,
           </div>
         </div>
       )}
+
+      {/* Sözleşme Kapağı — damga vergisi (Muhasebe Müdürü) */}
+      {contractStampDuty && <StampDutyStepForm state={contractStampDuty} disabled={isSubmitting} />}
 
       {/* Mukayese Formu COMPLETION — YKB imzalı PDF yükleme */}
       {isYkbSignedPdfForm && (

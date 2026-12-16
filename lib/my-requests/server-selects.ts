@@ -112,6 +112,8 @@ const WORKFLOW_CODE_TO_TYPE_JOIN: Record<string, string> = {
   COMPARISON_FORM:
     "mukayese_request:mukayese_requests(*, items:mukayese_items(*, prices:mukayese_prices(*)), suppliers:mukayese_suppliers(*))",
   EXPENSE_FORM: "expense_request:expense_requests(*, items:expense_items(*))",
+  // stamps: GM adımında kanvas imzanın arkasındaki kaşe görseli (stamps.company_id)
+  CONTRACT_COVER: "contract_cover_request:contract_cover_requests(*, company:companies(id, name, stamps(id, width, height, is_active)))",
 };
 
 /**

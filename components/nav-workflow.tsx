@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarPlus, Laptop, FileCheck, ClipboardList, UsersRound, Banknote, Calculator, Clock, UserPlus, UserMinus, UserCheck, UserX, FileText, Stamp, MapPin, FilePenLine, Scale, ReceiptText, History, type LucideIcon } from "lucide-react";
+import { CalendarPlus, Laptop, FileCheck, ClipboardList, UsersRound, Banknote, Calculator, Clock, UserPlus, UserMinus, UserCheck, UserX, FileText, Stamp, MapPin, FilePenLine, Scale, ReceiptText, History, FileSignature, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -55,6 +55,8 @@ const departmentItems: NavItem[] = [
   { title: "İşten Çıkış Onay Formu", url: "/separation-approval", icon: UserX, workflowCodes: ["EMPLOYEE_SEPARATION_APPROVAL"], group: "İnsan Kaynakları" },
   { title: "Onay Kapağı",           url: "/finance-approval-cover", icon: Banknote, workflowCodes: ["FINANCE_APPROVAL_COVER"], group: "Finans" },
   { title: "Onay Kapağı",           url: "/accounting-approval-cover", icon: Calculator, workflowCodes: ["ACCOUNTING_APPROVAL_COVER"], group: "Muhasebe" },
+  // REBV-46: yalnız Hukuk Birimi açar (workflow_initiators)
+  { title: "Sözleşme Kapağı",       url: "/contract-cover", icon: FileSignature, workflowCodes: ["CONTRACT_COVER"], group: "Hukuk" },
 ];
 
 // Her zaman görünen takip ekranları

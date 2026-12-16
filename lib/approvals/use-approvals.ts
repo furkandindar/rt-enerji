@@ -22,6 +22,15 @@ import type { RevisionChoice } from "@/components/approvals/revision-request-dia
 import { normalizePageSize } from "@/components/ui/pagination-controls";
 import { resolveMentionedIds } from "@/hooks/use-mention-candidates";
 import { parseLeaveWageInput } from "@/lib/leave/compensation-shared";
+import {
+  isStampDutyStateValid,
+  parseSharePct,
+  parseTrAmount,
+  type ContractStampDutyState,
+} from "@/components/contract-cover/stamp-duty-step-form";
+import { CONTRACT_SECTION, DEFAULT_STAMP_DUTY_COMPANY_SHARE } from "@/lib/contract-cover/constants";
+import { formatContractAmount } from "@/lib/contract-cover/display";
+import { pickOne } from "@/lib/hr-approval/display";
 
 // Hangi liste fetch'i yapılacağını belirler. Bekleyen ve geçmiş artık ayrı
 // sayfalarda olduğu için aynı anda iki liste yüklenmiyor:
@@ -106,6 +115,11 @@ export function useApprovals(options: UseApprovalsOptions = {}) {
   const [ykbSignedPdfPath, setYkbSignedPdfPath] = useState<string | null>(null);
   const [ykbSignedPdfFileName, setYkbSignedPdfFileName] = useState<string | null>(null);
 
+  // Sözleşme Kapağı — Muhasebe Müdürü damga vergisi adımı (REBV-46)
+  const [stampDutyAmount, setStampDutyAmount] = useState("");
+  const [stampDutySharePct, setStampDutySharePct] = useState(String(DEFAULT_STAMP_DUTY_COMPANY_SHARE));
+  const [stampDutyNote, setStampDutyNote] = useState("");
+
   // Pagination state — URL'den okunur (pending_page, pending_size, history_page, history_size)
   const pendingPageSize = normalizePageSize(searchParams.get("pending_size"));
   const historyPageSize = normalizePageSize(searchParams.get("history_size"));
@@ -127,10 +141,14 @@ export function useApprovals(options: UseApprovalsOptions = {}) {
 
   // Derived values
   const isStampApproval = selectedApproval?.request?.stamp_request != null;
+  // Sözleşme Kapağı — Genel Müdür kaşe + imza adımı: kaşe üstü kanvas imzası zorunlu (REBV-46)
+  const isContractStampSignStep =
+    pickOne(selectedApproval?.request?.contract_cover_request) != null &&
+    selectedApproval?.workflow_step?.form_section_key === CONTRACT_SECTION.STAMP_SIGN;
   // Kaşe üstü canvas imzası yalnız PDF'i basan SON onay adımında alınır (Genel Müdür).
   // Ara adımlar (Bölüm Müdürü) standart onay verir — çizdikleri imza zaten hiçbir yere
   // basılmıyordu. Zincir bilinmiyorsa canvas istenir; son sözü API guard'ı söyler.
-  const requiresStampSignature = (() => {
+  const requiresStampSignature = isContractStampSignStep || (() => {
     if (!isStampApproval || !selectedApproval) return false;
     const chain = selectedApproval.request.approvals;
     if (!chain?.length || selectedApproval.sequence_order == null) return true;
@@ -181,6 +199,23 @@ export function useApprovals(options: UseApprovalsOptions = {}) {
   const isYkbSignedPdfForm = selectedApproval?.workflow_step?.action_type === 'FILL_AND_SIGN' &&
     selectedApproval?.workflow_step?.form_section_key === 'ykb_signed_pdf';
 
+  // Sözleşme Kapağı — damga vergisi adımı
+  const contractCoverRecord = pickOne(selectedApproval?.request?.contract_cover_request);
+  const isContractStampDutyForm = selectedApproval?.workflow_step?.action_type === 'FILL_AND_SIGN' &&
+    selectedApproval?.workflow_step?.form_section_key === CONTRACT_SECTION.STAMP_DUTY &&
+    contractCoverRecord != null;
+  const contractStampDuty: ContractStampDutyState | null = isContractStampDutyForm && contractCoverRecord
+    ? {
+        amount: stampDutyAmount,
+        setAmount: setStampDutyAmount,
+        sharePct: stampDutySharePct,
+        setSharePct: setStampDutySharePct,
+        note: stampDutyNote,
+        setNote: setStampDutyNote,
+        contractAmountLabel: formatContractAmount(contractCoverRecord),
+      }
+    : null;
+
   // İK adımı yıllık izinde ücreti de alır (hr_details yalnız yıllık izinde FILL_AND_SIGN; yine de türü kontrol et)
   const isLeaveWageField = isHrForm && selectedApproval?.request?.leave_request?.leave_type === "ANNUAL_LEAVE";
   const hrFormValid = !isHrForm || (
@@ -204,7 +239,9 @@ export function useApprovals(options: UseApprovalsOptions = {}) {
 
   const ykbSignedPdfFormValid = !isYkbSignedPdfForm || Boolean(ykbSignedPdfPath);
 
-  const canApprove = (isStampApprovalOnlyStep || (hasValidSignature && signatureAccepted)) && hrFormValid && salaryConsentFormValid && onboardingFormValid && separationFormValid && attachmentsValid && travelCompletionFormValid && ykbSignedPdfFormValid;
+  const contractStampDutyValid = !contractStampDuty || isStampDutyStateValid(contractStampDuty);
+
+  const canApprove = (isStampApprovalOnlyStep || (hasValidSignature && signatureAccepted)) && hrFormValid && salaryConsentFormValid && onboardingFormValid && separationFormValid && attachmentsValid && travelCompletionFormValid && ykbSignedPdfFormValid && contractStampDutyValid;
 
   // Pagination — server-side, total/total_pages API'den geliyor
   const pendingTotalPages = Math.max(Math.ceil(pendingTotal / pendingPageSize), 1);
@@ -477,6 +514,11 @@ export function useApprovals(options: UseApprovalsOptions = {}) {
       }
     }
 
+    if (decision === "APPROVED" && contractStampDuty && !isStampDutyStateValid(contractStampDuty)) {
+      toast.error("Damga vergisi tutarı ve payı geçerli girilmelidir");
+      return;
+    }
+
     // YKB imzalı PDF validasyonu (Mukayese Formu COMPLETION)
     if (decision === "APPROVED" && isYkbSignedPdfForm) {
       if (!ykbSignedPdfPath) {
@@ -509,6 +551,11 @@ export function useApprovals(options: UseApprovalsOptions = {}) {
         travel_completion_fields?: { actual_departure_at: string; actual_return_at: string; summary: string };
         signature_data_url?: string;
         ykb_signed_pdf_path?: string;
+        contract_stamp_duty_fields?: {
+          stamp_duty_amount: number;
+          stamp_duty_company_share_pct: number;
+          stamp_duty_note: string | null;
+        };
         mentionedEmployeeIds?: string[];
       } = {
         decision,
@@ -553,6 +600,13 @@ export function useApprovals(options: UseApprovalsOptions = {}) {
       }
       if (decision === "APPROVED" && isYkbSignedPdfForm && ykbSignedPdfPath) {
         requestBody.ykb_signed_pdf_path = ykbSignedPdfPath;
+      }
+      if (decision === "APPROVED" && contractStampDuty) {
+        requestBody.contract_stamp_duty_fields = {
+          stamp_duty_amount: parseTrAmount(contractStampDuty.amount) as number,
+          stamp_duty_company_share_pct: parseSharePct(contractStampDuty.sharePct) as number,
+          stamp_duty_note: contractStampDuty.note.trim() || null,
+        };
       }
 
       const response = await fetch(`/api/approvals/${selectedApproval.id}`, {
@@ -780,6 +834,14 @@ export function useApprovals(options: UseApprovalsOptions = {}) {
     setUploadedAttachments([]);
     setPreviousStepAttachments([]);
 
+    // Sözleşme Kapağı: damga vergisi adımı kayıtlı değerle (revize turu) / varsayılanla açılır
+    {
+      const cc = pickOne(selectedApproval?.request?.contract_cover_request);
+      setStampDutyAmount(cc?.stamp_duty_amount != null ? String(cc.stamp_duty_amount).replace(".", ",") : "");
+      setStampDutySharePct(String(cc?.stamp_duty_company_share_pct ?? DEFAULT_STAMP_DUTY_COMPANY_SHARE));
+      setStampDutyNote(cc?.stamp_duty_note ?? "");
+    }
+
     if (selectedApproval?.request?.onboarding_request && selectedApproval?.workflow_step?.form_section_key) {
       const sectionKey = selectedApproval.workflow_step.form_section_key;
       const config = resolveChecklistSections(
@@ -867,6 +929,7 @@ export function useApprovals(options: UseApprovalsOptions = {}) {
     assignmentSummary,
     ykbSignedPdfPath,
     ykbSignedPdfFileName,
+    contractStampDuty,
     attachmentConfigs,
     uploadedAttachments,
     previousStepAttachments,

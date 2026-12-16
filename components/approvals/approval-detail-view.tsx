@@ -27,6 +27,10 @@ import { ExpenseFormDetails } from "./expense-form-details";
 import { AttachmentList } from "./attachment-list";
 import { OnboardingApprovalSummary, RestrictedContentNotice, SeparationApprovalSummary } from "@/components/hr-approval/hr-approval-summary";
 import { pickOne } from "@/lib/hr-approval/display";
+import { ContractCoverSummary } from "@/components/contract-cover/contract-cover-summary";
+import type { ContractStampDutyState } from "@/components/contract-cover/stamp-duty-step-form";
+import { activeCompanyStamp } from "@/lib/contract-cover/display";
+import { CONTRACT_SECTION } from "@/lib/contract-cover/constants";
 import { ApprovalHistoryAccordion } from "./approval-history-accordion";
 import { RequestActivityLog } from "./request-activity-log";
 import { RevisionAssignmentNotice, RevisionResponseNotice } from "@/components/my-requests/revision-notice";
@@ -85,6 +89,8 @@ export interface ApprovalDetailViewProps {
   setYkbSignedPdfPath: (value: string | null) => void;
   ykbSignedPdfFileName: string | null;
   setYkbSignedPdfFileName: (value: string | null) => void;
+  /** Sözleşme Kapağı damga vergisi adımı (değilse null) */
+  contractStampDuty: ContractStampDutyState | null;
   canApprove: boolean;
   isSubmitting: boolean;
   handleDecision: (decision: "APPROVED" | "REJECTED") => Promise<void>;
@@ -142,6 +148,7 @@ export function ApprovalDetailView({
   setYkbSignedPdfPath,
   ykbSignedPdfFileName,
   setYkbSignedPdfFileName,
+  contractStampDuty,
   canApprove,
   isSubmitting,
   handleDecision,
@@ -182,7 +189,10 @@ export function ApprovalDetailView({
 
   // Kaşeli onayda imza kanvasının arkasına gerçek kaşeyi koymak için (WYSIWYG):
   // kaşe görsel URL'i ve en/boy oranı.
-  const stampForSign = selectedApproval.request.stamp_request?.stamp;
+  // Sözleşme Kapağı GM adımında kaşe, sözleşme şirketinin kaşesidir (REBV-46)
+  const stampForSign =
+    selectedApproval.request.stamp_request?.stamp ??
+    activeCompanyStamp(pickOne(selectedApproval.request.contract_cover_request));
   const stampSignImageUrl = stampForSign ? `/api/stamps/${stampForSign.id}/image` : undefined;
   const stampSignAspectRatio =
     stampForSign && stampForSign.height > 0 ? stampForSign.width / stampForSign.height : undefined;
@@ -416,6 +426,24 @@ export function ApprovalDetailView({
             </>
           );
         })()}
+        {(() => {
+          const contractCover = pickOne(selectedApproval.request.contract_cover_request);
+          if (!contractCover) return null;
+          return (
+            <>
+              <ContractCoverSummary data={contractCover} requestId={selectedApproval.request.id} />
+              {selectedApproval.status === "PENDING" &&
+                selectedApproval.workflow_step?.form_section_key === CONTRACT_SECTION.STAMP_SIGN && (
+                  <div className="rounded-md border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-100">
+                    Onayınızla sözleşmenin ve eklerinin <strong>her sayfasına</strong> ve İletişim Formu&apos;na{" "}
+                    {contractCover.company?.name ?? "şirket"} kaşesi ile aşağıda çizdiğiniz imza basılır. Mukayese ve
+                    Olur kaşelenmez.
+                  </div>
+                )}
+              <AttachmentList attachments={previousStepAttachments} />
+            </>
+          );
+        })()}
 
         {/* Onay Adımı, Oluşturulma, Karar bilgileri kompakt grid'e taşındı. */}
 
@@ -485,6 +513,7 @@ export function ApprovalDetailView({
             setYkbSignedPdfPath={setYkbSignedPdfPath}
             ykbSignedPdfFileName={ykbSignedPdfFileName}
             setYkbSignedPdfFileName={setYkbSignedPdfFileName}
+            contractStampDuty={contractStampDuty}
             canApprove={canApprove}
             isSubmitting={isSubmitting}
             handleDecision={handleDecision}

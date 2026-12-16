@@ -54,6 +54,8 @@ import { LeaveCompensationSection } from "@/components/leave/leave-compensation-
 import type { LeaveCompensationView } from "@/lib/leave/compensation-shared";
 import { OnboardingApprovalSummary, RestrictedContentNotice, SeparationApprovalSummary } from "@/components/hr-approval/hr-approval-summary";
 import { pickOne, type OnboardingApprovalRecord, type SeparationApprovalRecord } from "@/lib/hr-approval/display";
+import { ContractCoverSummary } from "@/components/contract-cover/contract-cover-summary";
+import type { ContractCoverRecord } from "@/lib/contract-cover/display";
 
 export interface WorkflowDefinition {
   id: string;
@@ -222,6 +224,7 @@ export interface Request {
   // İK Onay formları (maaş içerir)
   onboarding_approval_request?: OnboardingApprovalRecord | null;
   separation_approval_request?: SeparationApprovalRecord | null;
+  contract_cover_request?: ContractCoverRecord | null;
   request_form_request?: RequestFormRequestData;
   travel_assignment_request?: {
     id: string;
@@ -1546,6 +1549,12 @@ export function RequestDetailContent({
             return separationApproval ? (
               <SeparationApprovalSummary data={separationApproval} salaryHidden={salaryHidden} />
             ) : null;
+          })()}
+
+          {/* Sözleşme Kapağı (REBV-46) */}
+          {(() => {
+            const contractCover = pickOne(selectedRequest.contract_cover_request);
+            return contractCover ? <ContractCoverSummary data={contractCover} requestId={selectedRequest.id} /> : null;
           })()}
 
           {/* Ek Dosyalar - tüm talep tipleri için */}

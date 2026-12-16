@@ -241,6 +241,23 @@ export async function buildWorkflowDetails(
       pushIf(rows, 'Form İçeriği', 'Gizli — yalnız İnsan Kaynakları ve Genel Müdür BYS üzerinden görüntüleyebilir');
       break;
     }
+
+    // Sözleşme Kapağı (REBV-46): e-postaya bedel yazılmaz (iletilebilir); konu + taraflar yeter
+    case 'CONTRACT_COVER': {
+      const { data } = await supabase
+        .from('contract_cover_requests')
+        .select('project_name, counterparty_name, subject, contract_no, company:companies(name)')
+        .eq('request_id', requestId)
+        .single();
+      if (!data) break;
+      const companyName = (data as { company?: { name?: string } | null }).company?.name;
+      pushIf(rows, 'Sözleşme No', data.contract_no);
+      pushIf(rows, 'Şirket', companyName);
+      pushIf(rows, 'Karşı Taraf', data.counterparty_name);
+      pushIf(rows, 'Proje', data.project_name);
+      pushIf(rows, 'Konu', data.subject);
+      break;
+    }
   }
 
   return rows;

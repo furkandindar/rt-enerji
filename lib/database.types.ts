@@ -426,6 +426,191 @@ export type Database = {
         }
         Relationships: []
       }
+      contract_cover_requests: {
+        Row: {
+          advance_rate: string | null
+          company_id: string
+          contact_invoice_liaison: string | null
+          contact_kep_email: string | null
+          contact_legal_liaison: string | null
+          contact_legal_name: string
+          contact_project_info: string | null
+          contact_project_liaison: string | null
+          contact_tax_info: string | null
+          contact_technical_liaison: string | null
+          contract_amount: number | null
+          contract_currency: Database["public"]["Enums"]["payment_currency"]
+          contract_no: string | null
+          contract_type: string
+          contract_type_other: string | null
+          counterparty_name: string
+          created_at: string
+          duration_text: string | null
+          end_date: string | null
+          guarantee_expiry_date: string | null
+          guarantee_rate: string | null
+          has_advance_payment: boolean
+          has_guarantee_letter: boolean
+          has_penalty: boolean
+          has_precondition: boolean
+          id: string
+          is_template_contract: boolean
+          notes: string | null
+          payment_followup_person: string | null
+          payment_method: string
+          payment_schedule: Json
+          penalty_rate: string | null
+          precondition_detail: string | null
+          pricing_type: string
+          project_name: string
+          request_id: string
+          signing_date: string | null
+          signed_cover_path: string | null
+          stamp_duty_amount: number | null
+          stamp_duty_company_share_pct: number
+          stamp_duty_entered_at: string | null
+          stamp_duty_entered_by_employee_id: string | null
+          stamp_duty_note: string | null
+          stamp_signed_at: string | null
+          stamp_signed_by_employee_id: string | null
+          stamped_documents: Json
+          start_date: string | null
+          subject: string
+          updated_at: string
+        }
+        Insert: {
+          advance_rate?: string | null
+          company_id: string
+          contact_invoice_liaison?: string | null
+          contact_kep_email?: string | null
+          contact_legal_liaison?: string | null
+          contact_legal_name: string
+          contact_project_info?: string | null
+          contact_project_liaison?: string | null
+          contact_tax_info?: string | null
+          contact_technical_liaison?: string | null
+          contract_amount?: number | null
+          contract_currency?: Database["public"]["Enums"]["payment_currency"]
+          contract_no?: string | null
+          contract_type: string
+          contract_type_other?: string | null
+          counterparty_name: string
+          created_at?: string
+          duration_text?: string | null
+          end_date?: string | null
+          guarantee_expiry_date?: string | null
+          guarantee_rate?: string | null
+          has_advance_payment?: boolean
+          has_guarantee_letter?: boolean
+          has_penalty?: boolean
+          has_precondition?: boolean
+          id?: string
+          is_template_contract?: boolean
+          notes?: string | null
+          payment_followup_person?: string | null
+          payment_method: string
+          payment_schedule?: Json
+          penalty_rate?: string | null
+          precondition_detail?: string | null
+          pricing_type: string
+          project_name: string
+          request_id: string
+          signing_date?: string | null
+          signed_cover_path?: string | null
+          stamp_duty_amount?: number | null
+          stamp_duty_company_share_pct?: number
+          stamp_duty_entered_at?: string | null
+          stamp_duty_entered_by_employee_id?: string | null
+          stamp_duty_note?: string | null
+          stamp_signed_at?: string | null
+          stamp_signed_by_employee_id?: string | null
+          stamped_documents?: Json
+          start_date?: string | null
+          subject: string
+          updated_at?: string
+        }
+        Update: {
+          advance_rate?: string | null
+          company_id?: string
+          contact_invoice_liaison?: string | null
+          contact_kep_email?: string | null
+          contact_legal_liaison?: string | null
+          contact_legal_name?: string
+          contact_project_info?: string | null
+          contact_project_liaison?: string | null
+          contact_tax_info?: string | null
+          contact_technical_liaison?: string | null
+          contract_amount?: number | null
+          contract_currency?: Database["public"]["Enums"]["payment_currency"]
+          contract_no?: string | null
+          contract_type?: string
+          contract_type_other?: string | null
+          counterparty_name?: string
+          created_at?: string
+          duration_text?: string | null
+          end_date?: string | null
+          guarantee_expiry_date?: string | null
+          guarantee_rate?: string | null
+          has_advance_payment?: boolean
+          has_guarantee_letter?: boolean
+          has_penalty?: boolean
+          has_precondition?: boolean
+          id?: string
+          is_template_contract?: boolean
+          notes?: string | null
+          payment_followup_person?: string | null
+          payment_method?: string
+          payment_schedule?: Json
+          penalty_rate?: string | null
+          precondition_detail?: string | null
+          pricing_type?: string
+          project_name?: string
+          request_id?: string
+          signing_date?: string | null
+          signed_cover_path?: string | null
+          stamp_duty_amount?: number | null
+          stamp_duty_company_share_pct?: number
+          stamp_duty_entered_at?: string | null
+          stamp_duty_entered_by_employee_id?: string | null
+          stamp_duty_note?: string | null
+          stamp_signed_at?: string | null
+          stamp_signed_by_employee_id?: string | null
+          stamped_documents?: Json
+          start_date?: string | null
+          subject?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "contract_cover_requests_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "contract_cover_requests_request_id_fkey"
+            columns: ["request_id"]
+            isOneToOne: true
+            referencedRelation: "requests"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "contract_cover_requests_stamp_signed_by_employee_id_fkey"
+            columns: ["stamp_signed_by_employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "contract_cover_requests_stamp_duty_entered_by_employee_id_fkey"
+            columns: ["stamp_duty_entered_by_employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       employee_positions: {
         Row: {
           created_at: string
@@ -2715,6 +2900,7 @@ export type Database = {
       }
       stamps: {
         Row: {
+          company_id: string | null
           created_at: string | null
           height: number
           id: string
@@ -2725,6 +2911,7 @@ export type Database = {
           width: number
         }
         Insert: {
+          company_id?: string | null
           created_at?: string | null
           height?: number
           id?: string
@@ -2735,6 +2922,7 @@ export type Database = {
           width?: number
         }
         Update: {
+          company_id?: string | null
           created_at?: string | null
           height?: number
           id?: string
@@ -2744,7 +2932,15 @@ export type Database = {
           updated_at?: string | null
           width?: number
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "stamps_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       travel_assignment_requests: {
         Row: {
@@ -3024,6 +3220,7 @@ export type Database = {
       workflow_step_attachments: {
         Row: {
           allowed_mime_types: string[] | null
+          attachment_key: string | null
           created_at: string | null
           id: string
           is_required: boolean
@@ -3034,6 +3231,7 @@ export type Database = {
         }
         Insert: {
           allowed_mime_types?: string[] | null
+          attachment_key?: string | null
           created_at?: string | null
           id?: string
           is_required?: boolean
@@ -3044,6 +3242,7 @@ export type Database = {
         }
         Update: {
           allowed_mime_types?: string[] | null
+          attachment_key?: string | null
           created_at?: string | null
           id?: string
           is_required?: boolean

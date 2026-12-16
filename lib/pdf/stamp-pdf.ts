@@ -15,10 +15,14 @@ const SIGNATURE_FONT_URLS: Record<SignatureFont, string> = {
 export type StampPositionOverrides = Record<string, { x: number; y: number }>;
 
 interface StampPDFOptions {
-  /** Orijinal PDF'in Storage path'i (request-documents bucket'ında) */
-  originalPdfPath: string;
-  /** Kaşe görselinin Storage path'i (stamps bucket'ında) */
-  stampImagePath: string;
+  /** Orijinal PDF'in Storage path'i (request-documents bucket'ında); pdfBytes verilmezse zorunlu */
+  originalPdfPath?: string;
+  /** PDF içeriği hazırsa (ör. Sözleşme Kapağı ekleri, üretilmiş İletişim Formu) indirme atlanır */
+  pdfBytes?: ArrayBuffer | Uint8Array;
+  /** Kaşe görselinin Storage path'i (stamps bucket'ında); stampImageBytes verilmezse zorunlu */
+  stampImagePath?: string;
+  /** Kaşe PNG içeriği hazırsa indirme atlanır (çok belgeye aynı kaşe — loadStampImage) */
+  stampImageBytes?: ArrayBuffer | Uint8Array;
   /** Kaşe boyutları (px) */
   stampWidth: number;
   stampHeight: number;
@@ -64,7 +68,9 @@ function toWinAnsiSafe(text: string): string {
 export async function stampPDF(options: StampPDFOptions): Promise<Buffer> {
   const {
     originalPdfPath,
+    pdfBytes: providedPdfBytes,
     stampImagePath,
+    stampImageBytes: providedStampBytes,
     stampWidth,
     stampHeight,
     stampPosition,
@@ -84,44 +90,38 @@ export async function stampPDF(options: StampPDFOptions): Promise<Buffer> {
       ? { x: stampXRatio, y: stampYRatio }
       : null;
 
-  const supabaseAdmin = createServiceRoleClient();
-
-  // 1. Orijinal PDF'i indir
-  const { data: pdfBlob, error: pdfError } = await supabaseAdmin.storage
-    .from('request-documents')
-    .download(originalPdfPath);
-
-  if (pdfError || !pdfBlob) {
-    throw new Error(`Orijinal PDF indirilemedi: ${pdfError?.message}`);
+  // 1. Orijinal PDF (verilmediyse Storage'dan)
+  let pdfBytes: ArrayBuffer | Uint8Array;
+  if (providedPdfBytes) {
+    pdfBytes = providedPdfBytes;
+  } else {
+    if (!originalPdfPath) throw new Error('stampPDF: originalPdfPath veya pdfBytes gerekli');
+    const supabaseAdmin = createServiceRoleClient();
+    const { data: pdfBlob, error: pdfError } = await supabaseAdmin.storage
+      .from('request-documents')
+      .download(originalPdfPath);
+    if (pdfError || !pdfBlob) {
+      throw new Error(`Orijinal PDF indirilemedi: ${pdfError?.message}`);
+    }
+    pdfBytes = await pdfBlob.arrayBuffer();
   }
 
-  // 2. Kaşe PNG'sini indir
-  // stampImagePath DB'de "/stamps/NOY_ENERJI.png" veya "stamps/rt-enerji-kase.png" gibi kaydediliyor
-  // .from('stamps') zaten bucket'ı belirtiyor, prefix'i kaldırıyoruz
-  let stampFileKey = stampImagePath;
-  if (stampFileKey.startsWith('/')) {
-    stampFileKey = stampFileKey.slice(1);
-  }
-  if (stampFileKey.startsWith('stamps/')) {
-    stampFileKey = stampFileKey.slice('stamps/'.length);
-  }
-  const { data: stampBlob, error: stampError } = await supabaseAdmin.storage
-    .from('stamps')
-    .download(stampFileKey);
-
-  if (stampError || !stampBlob) {
-    throw new Error(`Kaşe görseli indirilemedi: ${stampError?.message}`);
+  // 2. Kaşe PNG'si (verilmediyse Storage'dan)
+  let stampBytes: ArrayBuffer | Uint8Array;
+  if (providedStampBytes) {
+    stampBytes = providedStampBytes;
+  } else {
+    if (!stampImagePath) throw new Error('stampPDF: stampImagePath veya stampImageBytes gerekli');
+    stampBytes = await loadStampImage(stampImagePath);
   }
 
   // 3. PDF'i yükle
-  const pdfBytes = await pdfBlob.arrayBuffer();
   const pdfDoc = await PDFDocument.load(pdfBytes);
 
   // fontkit kaydet (custom font embed için gerekli)
   pdfDoc.registerFontkit(fontkit);
 
   // 4. Kaşe PNG'sini embed et
-  const stampBytes = await stampBlob.arrayBuffer();
   const stampImage = await pdfDoc.embedPng(new Uint8Array(stampBytes));
 
   // 5. İmza görseli veya font'unu embed et
@@ -251,6 +251,27 @@ export async function stampPDF(options: StampPDFOptions): Promise<Buffer> {
   // 7. Kaşelenmiş PDF'i kaydet
   const stampedBytes = await pdfDoc.save();
   return Buffer.from(stampedBytes);
+}
+
+/**
+ * Kaşe PNG'sini stamps bucket'ından indirir. image_path DB'de "/stamps/NOY_ENERJI.png"
+ * veya "stamps/rt-enerji-kase.png" gibi kayıtlı; bucket adı önekini kaldırır.
+ */
+export async function loadStampImage(stampImagePath: string): Promise<ArrayBuffer> {
+  let stampFileKey = stampImagePath;
+  if (stampFileKey.startsWith('/')) {
+    stampFileKey = stampFileKey.slice(1);
+  }
+  if (stampFileKey.startsWith('stamps/')) {
+    stampFileKey = stampFileKey.slice('stamps/'.length);
+  }
+  const { data: stampBlob, error: stampError } = await createServiceRoleClient()
+    .storage.from('stamps')
+    .download(stampFileKey);
+  if (stampError || !stampBlob) {
+    throw new Error(`Kaşe görseli indirilemedi: ${stampError?.message}`);
+  }
+  return stampBlob.arrayBuffer();
 }
 
 /**

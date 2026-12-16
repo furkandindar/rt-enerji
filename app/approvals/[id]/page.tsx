@@ -173,6 +173,7 @@ function ApprovalDetailPageInner() {
         setYkbSignedPdfPath={approvals.setYkbSignedPdfPath}
         ykbSignedPdfFileName={approvals.ykbSignedPdfFileName}
         setYkbSignedPdfFileName={approvals.setYkbSignedPdfFileName}
+        contractStampDuty={approvals.contractStampDuty}
         canApprove={approvals.canApprove}
         isSubmitting={approvals.isSubmitting}
         handleDecision={approvals.handleDecision}

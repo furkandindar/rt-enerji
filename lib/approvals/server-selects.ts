@@ -49,6 +49,7 @@ export const APPROVAL_LIST_SELECT = `
     finance_approval_cover_request:finance_approval_cover_requests(subject, document_no),
     accounting_approval_cover_request:accounting_approval_cover_requests(subject, document_no),
     mukayese_request:mukayese_requests(subject),
-    expense_request:expense_requests(project_name)
+    expense_request:expense_requests(project_name),
+    contract_cover_request:contract_cover_requests(contract_no, project_name, counterparty_name)
   )
 `;
