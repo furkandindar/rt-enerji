@@ -10,7 +10,7 @@
 
 RT Enerji'nin **kurumsal onay süreçleri + organizasyon yönetimi** platformu. İki ana yetenek:
 
-1. **Onay süreçleri (workflow):** İzin, fazla mesai, harcama, maaş avansı, mukayese, görev, kaşe onayı, olur yazısı, onay kapağı vb. **17 süreç** dijital olarak yürütülür. Talep açılır → onay zincirinden geçer → süreç sonunda **imzalı/kaşeli PDF** üretilir → SharePoint'e otomatik arşivlenir.
+1. **Onay süreçleri (workflow):** İzin, fazla mesai, harcama, maaş avansı, mukayese, görev, kaşe onayı, olur yazısı, onay kapağı, sözleşme kapağı vb. **18 süreç** dijital olarak yürütülür. Talep açılır → onay zincirinden geçer → süreç sonunda **imzalı/kaşeli PDF** üretilir → SharePoint'e otomatik arşivlenir.
 2. **Organizasyon yönetimi:** Şirketler, birimler (hiyerarşik), pozisyonlar, çalışanlar ve **tarihçeli** pozisyon atamaları; ReactFlow ile org şeması.
 
 **Durum:** Faz 1 **canlıda ve aktif kullanılıyor** (Haziran 2026'dan beri). Faz 2 (İK derinleşmesi: izin bakiyesi, zimmet, performans, mobil) tasarım aşamasında — özet: [docs/faz2-yonetici-ozeti.md](docs/faz2-yonetici-ozeti.md).
@@ -240,13 +240,13 @@ Kaşe süreci (`STAMP_APPROVAL`) farklıdır: kullanıcı PDF yükler, kaşe poz
 
 ---
 
-## 7. Süreç kataloğu (17 süreç)
+## 7. Süreç kataloğu (18 süreç)
 
 | Workflow kodu | Form | Rota | Erişim |
 |---|---|---|---|
 | `ANNUAL_LEAVE` | Yıllık İzin | `/leave-requests/new` | Herkes |
-| `SHORT_LEAVE` | Kısa Süreli İzin | `/leave-requests/new` (tip seçimi) | Herkes |
-| `REMOTE_WORK` | Uzaktan Çalışma Formu (izin altyapısı, `leave_type = REMOTE_WORK`) | `/remote-work/new` | Herkes |
+| `SHORT_LEAVE` | Kısa Süreli İzin Talep Formu | `/leave-requests/new` (tip seçimi) | Herkes |
+| `REMOTE_WORK` | Uzaktan Çalışma Talep Formu (izin altyapısı, `leave_type = REMOTE_WORK`; İK adımında zorunlu yönerge eki) | `/remote-work/new` | Herkes |
 | `SALARY_ADVANCE` | Maaş Avans Talebi | `/salary-advance/new` | Herkes |
 | `TRAVEL_ASSIGNMENT` | Şehir İçi/Dışı Görev Formu | `/travel-assignment/new` | Herkes |
 | `REQUEST_FORM` | Talep Formu (mutfak/kırtasiye/diğer) | `/request-form/new` | Herkes |
@@ -261,6 +261,7 @@ Kaşe süreci (`STAMP_APPROVAL`) farklıdır: kullanıcı PDF yükler, kaşe poz
 | `EMPLOYEE_SEPARATION_APPROVAL` | İşten Çıkış Onay (hak ediş) | `/separation-approval/new` | Kısıtlı — İK (maaş içerir) |
 | `FINANCE_APPROVAL_COVER` | Onay Kapağı (Finans) | `/finance-approval-cover/new` | Kısıtlı — Finans |
 | `ACCOUNTING_APPROVAL_COVER` | Onay Kapağı (Muhasebe) | `/accounting-approval-cover/new` | Kısıtlı — Muhasebe |
+| `CONTRACT_COVER` | Sözleşme Kapağı + İletişim Formu (GM kaşe + imza, YKB taraması, birleşik arşiv) | `/contract-cover/new` | Kısıtlı — Hukuk Müşavirliği |
 
 Süreç → onay zinciri eşlemelerinin insan-okur tam listesi: [docs/surec-bilgileri-prod.md](docs/surec-bilgileri-prod.md). Kod → rota eşlemesi: `lib/workflow/route-map.ts`.
 
@@ -344,6 +345,8 @@ Sistemi tanımanın en iyi yolu uçtan uca senaryolar koşmak (hepsi dev'de serb
 | 2026-12-04 | **Yıllık İzin — İzin Günü Karşılığı Ücret (REBV-48, Jira):** İK, Personel Müdürlüğü adımında kalan izin gününün yanında ücreti de girer (opsiyonel). Ücret satırını ve formdaki "ücret iznin başlamasından bir iş günü önce yatırılır" cümlesini yalnız talep sahibi, İK Departmanı ve Genel Müdür görür; Bölüm Müdürü, Muhasebe ve admin görmez (ekranda da PDF'te de satır hiç yok). Ücret `leave_requests`'te değil, RLS korumalı `leave_request_compensations` tablosunda; görüntüleyenler `workflow_content_viewers` satırları (içerik kısıtlı olmayan süreçte "hassas alan görüntüleyicisi"), karar `public.can_view_sensitive_fields()`, kod `lib/leave/compensation.ts`. Saklanan PDF + SharePoint kopyası ücretli; `/pdf` ve `/pdf/preview` yetkisize ücretsiz hali anlık üretir (`lib/pdf/redacted-request-pdf.ts`), Storage'dan doğrudan okumada onaycı dalı aynı kurala bağlandı. SQL: `sql/feature_leave_compensation_sensitive.sql`. | CANLI 2026-12-04 (f79ec15; prod SQL + kullanıcı bazlı Storage doğrulaması). |
 | 2026-12-05 | **Belge türü bazlı vekâlet (REBV-51, Saadet/Genel Müdür):** Genel Müdür (ve admin) vekâlet verirken belge türlerini (çoklu), vekili ve başlangıç–bitişi seçer; seçilen türler tek vekâlettir (`approval_delegations.group_id`) — tek kayıt, tek e-posta (vekâlet veren, türler, tarihler), tek tıkla iptal. Kapsam finans kapağından tüm süreçlere açıldı, İK onay formları hariç (ücret gizliliği). Tanımlama yalnız `delegations.manage_all`; diğer kullanıcılar profilde yalnız aldıkları vekâletleri görür. Yan düzeltmeler: vekil form detaylarını/ekleri göremiyordu (13 select politikası `rls_approver_request_ids()`'e bağlandı), PDF/ek/kaşe-orijinal rotaları vekile 403 veriyordu (`hasApproverAccessToRequest`), "Vekaleten" etiketi tüm PDF şablonlarına + kaşeli belgeye eklendi. SQL: `sql/feature_rebv51_delegation_multi_type.sql`, `sql/feature_rebv51_delegate_detail_rls.sql`. | CANLI 2026-12-05 (dev e2e: yetki/RLS, 4 tür vekaleten onay + revize + kaşe imzası, PDF etiketleri, iptal/süre bitimi; prod SQL doğrulandı). |
 | 2026-12-05 | **Onay hızlandırma (REBV-47, Genel Müdür'ün talebi):** bir onay prod'da ~5 sn sürüyordu (son 30 gün, GM onayından bildirime p50 4,2 sn / p90 7,3 sn). Sebep: Vercel fonksiyonları Washington'da (`iad1`), Supabase prod Frankfurt'ta; her DB çağrısı ~100 ms okyanus ötesi gidip geliyordu ve bir onay ~32 ardışık çağrı yapıyor. (1) `vercel.json` → `regions: ["fra1"]` (tüm uygulama hızlanır). (2) Karar ucu yalnız kararı ve talep durumunu yazıp yanıt döner; PDF/kaşe → bildirim + e-posta → @anma yanıttan sonra `after()` içinde (`lib/workflow/post-decision-effects.ts`), sıra korunur (talep sahibi bildirimi aldığında PDF hazır). PDF onaydan birkaç saniye sonra oluşur; o arada `/pdf` 404 dönebilir. | CANLI 2026-12-05 (dev'de 6 senaryo: ara/son adım, red, tamamlama fazına geçiş + ileri oto-onay, kaşeli belge, imzalı tarama). |
+| 2026-12-16 | **Sözleşme Kapağı + İletişim Formu (REBV-46, Saadet/Hukuk):** yeni süreç `CONTRACT_COVER`, yalnız Hukuk Müşavirliği açar. Kapak + İletişim Formu (adres/telefon/web sabit) + belgeler (sözleşme zorunlu, ekler, Mukayese, Olur — yalnız PDF, `workflow_step_attachments.attachment_key`). "Sözleşme No / Adı"nı hazırlayan girer (arşiv dosya adına girer). Zincir: Hazırlayan → Muhasebe Müdürü (damga vergisi; kolonları yalnız sunucu yazar) → Hazırlayan → Hukuk Müşaviri (FILL_AND_SIGN: Güliz Hanım kendisi açsa da sırası gelince onaylar) → Genel Müdür (kanvas imza; İletişim Formu + sözleşme + eklerin her sayfasına `stamps.company_id` kaşesi + imza, karar kaydından ÖNCE — okunamayan PDF'te onay verilmez) → Yönetici Asistanı (YKB ıslak imzalı kapak taraması). Bitişte tek birleşik arşiv (tarama + kaşeli belgeler + Mukayese + Olur) → `Hukuk Müşavirliği/Birim Süreçleri/Sözleşme Kapağı`. Kod `lib/contract-cover/*`, ayrıntı `docs/workflows/contract-cover.md`; SQL `sql/feature_rebv46_contract_cover_1..6`. | CANLI 2026-12-16 (5242e68; dev e2e: kaşe/imza, paket, arşiv, revize, kısıt, numara; prod'da gerçek ilk talep Hukuk'tan bekleniyor). |
+| 2026-12-16 | **Saadet'in Aralık biletleri:** REBV-52 Yıllık İzin uyarısı "en az 3 Hafta öncesinde" (form + PDF bilgi kutusu, `lib/leave/notices.ts`); REBV-53 "Kısa Süreli İzin Talep Formu" adı; REBV-54 "Uzaktan Çalışma Talep Formu" adı + İK adımına zorunlu "Uzaktan Çalışma Yönergesi" eki; REBV-55 madde 3: görev dönüşü bildirildiğinde Genel Koordinatör'e BYS bildirimi (`TASK_RETURN_REPORTED`, `/requests/[id]`'e açılır; e-posta/hatırlatma ve formların ayrılması + Para Talep Formu Saadet'in cevabını bekliyor). SQL: `sql/feature_rebv53_54_*`, `sql/feature_rebv55_task_return_notification_type.sql`. | CANLI 2026-12-15/16 (86469dd, 4b49a15, c27ecb2). |
 | Faz 2 | **`reports_to_position_id` routing'de kullanılmıyor:** motor birim amirini `is_unit_head` + üst-birim tırmanmasıyla bulur; `reports_to` alanı dolu ama onay zincirine etkisi yok. Lokasyon-bazlı `MANAGER` onaycı tipi Faz 2 tasarımında. | Tasarım aşaması — davranışı değiştirme. |
 
 ---
