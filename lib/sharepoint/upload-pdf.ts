@@ -28,6 +28,8 @@ export interface UploadPdfToSharePointParams {
 
 export interface UploadResult {
   success: boolean;
+  /** Kayıt o an başka bir işlem tarafından yükleniyor; bu çağrı hiçbir şey yapmadı. */
+  skipped?: boolean;
   itemId?: string;
   webUrl?: string;
   fullPath?: string;
@@ -43,7 +45,12 @@ export interface UploadResult {
  * Hiçbir koşulda throw etmez — caller'ın bloklanmaması gerekir.
  *
  * Akış:
- *  1. queue: sync_status='processing', attempt_count++
+ *  1. queue kaydını SAHİPLEN: sync_status='processing', attempt_count++ — yalnız kayıt
+ *     o an başka bir işlemde değilse (koşullu UPDATE). Sahiplenemeyen çağrı hiçbir şey
+ *     yazmadan `skipped` döner. Neden: kuyruğa girişteki fire-and-forget yükleme
+ *     sunucusuz ortamda dondurulup cron çağrısıyla aynı anda devam edebiliyordu; iki
+ *     PUT çakışınca kaybeden 409 alıp başarılı yüklemenin durumunu 'failed'e eziyordu
+ *     (2026-12-17 incelemesi, 4 talep).
  *  2. Graph: site & drive resolve, klasör ensure, dosya upload
  *  3. requests: sharepoint_path / item_id / web_url / sync_status='success'
  *  4. queue: sync_status='success', completed_at
@@ -51,8 +58,10 @@ export interface UploadResult {
  *     "önce yeni yükle, sonra eskiyi temizle"; silme hatası sync'i düşürmez.
  *
  * Başarısızlıkta:
- *  - queue: sync_status='failed', last_error
- *  - requests: sharepoint_sync_status='failed', sharepoint_last_error
+ *  - queue: sync_status='failed', last_error (yalnız kaydı hâlâ bu deneme tutuyorsa)
+ *  - requests: sharepoint_sync_status='failed', sharepoint_last_error — yalnız bu
+ *    deneme başladıktan sonra başka bir yükleme başarıyla bitmediyse (eski hata
+ *    yeni başarıyı ezmez)
  */
 export async function uploadPdfToSharePoint(
   params: UploadPdfToSharePointParams
@@ -60,7 +69,13 @@ export async function uploadPdfToSharePoint(
   const { queueId, requestId, pdfBuffer, fileName, folderPath } = params;
   const supabaseAdmin = createServiceRoleClient();
 
-  await markQueueProcessing(queueId);
+  const claim = await claimQueueEntry(queueId);
+  if (!claim) {
+    console.log(
+      `[sharepoint-upload] skip — queueId=${queueId} başka bir işlemde requestId=${requestId}`
+    );
+    return { success: false, skipped: true, error: "Kayıt başka bir işlem tarafından yükleniyor" };
+  }
 
   try {
     const siteUrl = requireEnv("SHAREPOINT_SITE_URL");
@@ -138,21 +153,27 @@ export async function uploadPdfToSharePoint(
     const message = err instanceof Error ? err.message : String(err);
     console.error(`[sharepoint-upload] requestId=${requestId} hata:`, message);
 
+    // Bu deneme başladıktan sonra başka bir yükleme başarıyla bittiyse (synced_at
+    // daha yeni) talebin durumunu 'failed'e çekme.
     await supabaseAdmin
       .from("requests")
       .update({
         sharepoint_sync_status: "failed",
         sharepoint_last_error: message,
       })
-      .eq("id", requestId);
+      .eq("id", requestId)
+      .or(`sharepoint_synced_at.is.null,sharepoint_synced_at.lt."${claim.startedAt}"`);
 
+    // Kayıt bayatlayıp başka bir işlemce yeniden sahiplenildiyse (attempt_count
+    // değişti) onun sonucunu ezme.
     await supabaseAdmin
       .from("sharepoint_sync_queue")
       .update({
         sync_status: "failed",
         last_error: message,
       })
-      .eq("id", queueId);
+      .eq("id", queueId)
+      .eq("attempt_count", claim.attemptCount);
 
     return { success: false, error: message };
   }
@@ -162,25 +183,58 @@ export async function uploadPdfToSharePoint(
 // Helpers
 // ============================================================================
 
-async function markQueueProcessing(queueId: string): Promise<void> {
+/** Bu kadar süredir 'processing' kalan kayıt öksüz sayılır (işlem öldü) ve yeniden sahiplenilebilir. */
+const PROCESSING_STALE_MS = 10 * 60 * 1000;
+
+/**
+ * Kuyruk kaydını bu çağrı adına sahiplenir: 'processing' + attempt_count++.
+ * Koşullu UPDATE — kayıt taze bir 'processing' durumundaysa ya da arada
+ * attempt_count değiştiyse 0 satır döner ve null verilir (başka işlem yüklüyor).
+ * Eşzamanlı iki çağrıda Postgres satır kilidi ikincisini birincinin commit'ini
+ * beklemeye alır; koşul yeni satır üzerinde yeniden değerlendirilir ve tutmaz.
+ */
+async function claimQueueEntry(
+  queueId: string
+): Promise<{ attemptCount: number; startedAt: string } | null> {
   const supabaseAdmin = createServiceRoleClient();
-  // Atomik attempt_count++ için RPC yerine basit yol: önce oku, sonra yaz.
-  // Tek worker varsayımında yeterli; ileride concurrent worker eklenirse
-  // pg fonksiyonu ile değiştirilebilir.
-  const { data } = await supabaseAdmin
+  const { data: current, error: readErr } = await supabaseAdmin
     .from("sharepoint_sync_queue")
     .select("attempt_count")
     .eq("id", queueId)
     .single();
+  if (readErr || !current) {
+    console.error(
+      `[sharepoint-upload] queue okunamadı queueId=${queueId}:`,
+      readErr?.message ?? "kayıt yok"
+    );
+    return null;
+  }
 
-  await supabaseAdmin
+  const previousAttempts = current.attempt_count ?? 0;
+  const startedAt = new Date().toISOString();
+  const staleBefore = new Date(Date.now() - PROCESSING_STALE_MS).toISOString();
+
+  const { data: claimed, error: claimErr } = await supabaseAdmin
     .from("sharepoint_sync_queue")
     .update({
       sync_status: "processing",
-      attempt_count: (data?.attempt_count ?? 0) + 1,
-      last_attempt_at: new Date().toISOString(),
+      attempt_count: previousAttempts + 1,
+      last_attempt_at: startedAt,
     })
-    .eq("id", queueId);
+    .eq("id", queueId)
+    .eq("attempt_count", previousAttempts)
+    .or(`sync_status.neq.processing,last_attempt_at.is.null,last_attempt_at.lt."${staleBefore}"`)
+    .select("id");
+  if (claimErr) {
+    console.error(
+      `[sharepoint-upload] queue sahiplenilemedi queueId=${queueId}:`,
+      claimErr.message
+    );
+    return null;
+  }
+  if (!claimed || claimed.length === 0) return null;
+
+  return { attemptCount: previousAttempts + 1, startedAt };
 }
 
 function requireEnv(name: string): string {

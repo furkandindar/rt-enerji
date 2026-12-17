@@ -109,6 +109,7 @@ export async function processSharePointRetryQueue(
     if (entryResult.outcome === "success") result.succeeded++;
     else if (entryResult.outcome === "failed" || entryResult.outcome === "error")
       result.failed++;
+    else if (entryResult.outcome === "skipped") result.skipped++;
   }
 
   return result;
@@ -210,7 +211,8 @@ async function processEntry(entry: QueueEntry): Promise<EntryResult> {
     return {
       queueId: entry.id,
       requestId: entry.request_id,
-      outcome: uploadResult.success ? "success" : "failed",
+      // skipped: kayıt o an başka bir işlemde (ör. kuyruğa girişteki ilk yükleme) — hata değil
+      outcome: uploadResult.success ? "success" : uploadResult.skipped ? "skipped" : "failed",
       reason: uploadResult.error,
       webUrl: uploadResult.webUrl,
     };

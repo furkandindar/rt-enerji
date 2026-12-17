@@ -209,6 +209,7 @@ export async function enqueueSharePointSync(params: {
 - `sharepoint_sync_queue` tablosunda `sync_status IN ('pending','failed')` AND `attempt_count < SHAREPOINT_MAX_RETRY_ATTEMPTS` kayıtları çeker
 - Her biri için `uploadPdfToSharePoint()` tetikler (Supabase Storage'dan PDF buffer'ı download eder)
 - Exponential backoff: `attempt_count * 5 dakika` minimum aralık (`last_attempt_at` ile kontrol)
+- **Sahiplenme (2026-12-17):** `uploadPdfToSharePoint` önce kuyruk kaydını koşullu UPDATE ile sahiplenir (`claimQueueEntry`: kayıt taze `processing` değilse ve `attempt_count` değişmediyse → `processing`, `attempt_count++`). Sahiplenemeyen çağrı hiçbir şey yazmadan `skipped` döner; 10 dk'dan uzun `processing` kalan kayıt öksüz sayılır ve yeniden alınır. Hata yazımı korumalıdır: talep satırı yalnız bu deneme başladıktan sonra başka bir yükleme başarıyla bitmediyse (`sharepoint_synced_at` daha eski) `failed` olur; kuyruk satırı yalnız `attempt_count` hâlâ bu denemeninse. Neden: kuyruğa girişteki fire-and-forget yükleme sunucusuz ortamda dondurulup cron çağrısıyla aynı anda devam edebiliyordu; iki PUT çakışınca kaybeden 409 `nameAlreadyExists` alıp başarılı yüklemenin durumunu `failed`'e eziyordu (4 talep, düzeltme `sql/fix_sharepoint_sync_race_requeue.sql`).
 
 `pg_cron` setup SQL'i ayrıca verilecek (kullanıcı çalıştıracak).
 
