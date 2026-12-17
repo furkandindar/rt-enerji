@@ -187,6 +187,8 @@ END $$;
 >
 > **Örnek:** Finans Müdürü talep oluşturdu, onay adımında da Finans Müdürü var → Finans Şefi'ne atanır
 
+> **Birim Amiri adımı atlanabilir (2026-07-23):** `UNIT_HEAD` adımının çözülen onaycısı zincirin ileriki bir APPROVAL adımında zaten onaycıysa (çoğunlukla Genel Müdür) adım talep oluşturulurken **hiç oluşmaz** (satır yok, sequence 1..N yeniden numaralanır; `createApprovalChain`). PDF'te bu adımın kolonu yine çizilir ama **boş** kalır — ad, imza ve "İmza" yer tutucusu basılmaz (REBV-49, 2026-12-17): `generateRequestPDF` aktif turda satırı olmayan `UNIT_HEAD` adımı için `status: 'SKIPPED'` yer tutucu satır ekler (`lib/pdf/skipped-steps.ts`); şablonlar bu durumda boş kutu çizer. Yer tutucu yalnız şablonlara gider; imza, ilerleme ve yetki hesaplarına girmez.
+
 **Action Types:**
 - `FILL_AND_SIGN`: Form doldurur ve imzalar
 - `SIGN_ONLY`: Sadece imzalar (mevcut veriyi inceler)

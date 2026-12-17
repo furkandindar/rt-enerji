@@ -4,6 +4,7 @@ import { formatTrDate, formatTrDateTime } from '@/lib/timezone';
 import { SignatureFont } from '@/lib/signature/types';
 import type { PdfApproval, PdfRequest, PdfRequester, SignatureInfo } from './types';
 import { withOnBehalfNote } from './on-behalf-note';
+import { SKIPPED_STEP_STATUS } from './skipped-steps';
 import { LEAVE_WAGE_INFO_TEXT, LEAVE_WAGE_LABEL, formatLeaveWage, type LeaveCompensationView } from '@/lib/leave/compensation-shared';
 import path from 'path';
 import { ANNUAL_LEAVE_NOTICE_TEXT } from '@/lib/leave/notices';
@@ -338,6 +339,8 @@ export const RequestPDFTemplate: React.FC<RequestPDFTemplateProps> = ({
 }) => {
   // İmza render helper
   const renderSignature = (employeeId: string, status?: string) => {
+    // REBV-49: atlanan adımın kutusu boş kalır ("İmza" yer tutucusu basılmaz)
+    if (status === SKIPPED_STEP_STATUS) return null;
     if (status === 'REJECTED') {
       return <Text style={{ fontSize: 9, fontWeight: 700, color: '#DC2626' }}>Reddedildi</Text>;
     }

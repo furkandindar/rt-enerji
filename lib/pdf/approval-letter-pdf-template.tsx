@@ -4,6 +4,7 @@ import { format } from 'date-fns';
 import { SignatureFont } from '@/lib/signature/types';
 import type { PdfApproval, PdfRequest, PdfRequester, SignatureInfo } from './types';
 import { withOnBehalfNote } from './on-behalf-note';
+import { SKIPPED_STEP_STATUS } from './skipped-steps';
 import path from 'path';
 import { isHtmlContent, renderHtmlContent } from './html-to-pdf-content';
 
@@ -123,6 +124,8 @@ export const ApprovalLetterPDFTemplate: React.FC<ApprovalLetterPDFTemplateProps>
   extraApproverTitles = {},
 }) => {
   const renderSignature = (employeeId: string, status?: string) => {
+    // REBV-49: atlanan adımın kutusu boş kalır ("İmza" yer tutucusu basılmaz)
+    if (status === SKIPPED_STEP_STATUS) return null;
     if (status === 'REJECTED') {
       return <Text style={{ fontSize: 9, fontWeight: 700, color: '#DC2626' }}>Reddedildi</Text>;
     }

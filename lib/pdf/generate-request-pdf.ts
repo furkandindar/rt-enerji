@@ -1,6 +1,7 @@
 import React from 'react';
 import { renderToBuffer, DocumentProps } from '@react-pdf/renderer';
 import { PDFDocument } from 'pdf-lib';
+import { withSkippedUnitHeadColumns, type UnitHeadStepDef } from './skipped-steps';
 import { RequestPDFTemplate } from './request-pdf-template';
 import { SalaryAdvancePDFTemplate } from './salary-advance-pdf-template';
 import { OvertimePDFTemplate } from './overtime-pdf-template';
@@ -151,7 +152,7 @@ export async function generateRequestPDF(
   // V5: PDF'te sadece aktif revize turunun approval'ları render edilmeli.
   // Eski cycle kayıtları audit için DB'de duruyor ama PDF'te görünmemeli.
   const activeCycle = ((request as { current_revision_cycle?: number }).current_revision_cycle) ?? 0;
-  const approvals: PdfApproval[] = ((request.approvals || []) as Array<PdfApproval & { revision_cycle?: number }>)
+  const activeApprovals: PdfApproval[] = ((request.approvals || []) as Array<PdfApproval & { revision_cycle?: number }>)
     .filter((approval) => (approval.revision_cycle ?? 0) === activeCycle)
     .map((approval) => {
       // Talep sahibinin Revize Açıklaması süreç iletişimidir, belge içeriği değil:
@@ -175,6 +176,22 @@ export async function generateRequestPDF(
       }
       return approval;
     });
+
+  // REBV-49: atlanan Birim Amiri adımının kolonu PDF'te boş görünür (yer tutucu satır).
+  // Adım tanımı okunamazsa PDF yine üretilir, yalnız boş kolon çıkmaz.
+  let unitHeadSteps: UnitHeadStepDef[] = [];
+  const workflowDefinitionId = (request.workflow_definition as { id?: string } | null)?.id;
+  if (workflowDefinitionId) {
+    const { data: stepRows, error: stepError } = await supabase
+      .from('workflow_steps')
+      .select('step_order, name, form_section_key')
+      .eq('workflow_definition_id', workflowDefinitionId)
+      .eq('approver_type', 'UNIT_HEAD')
+      .eq('phase', 'APPROVAL');
+    if (stepError) console.error('Unit head steps could not be loaded for PDF:', stepError);
+    else unitHeadSteps = (stepRows ?? []) as UnitHeadStepDef[];
+  }
+  const approvals = withSkippedUnitHeadColumns(activeApprovals, unitHeadSteps);
 
   // Font-based imzaları topla
   const signatures: Record<string, SignatureInfo> = {};
