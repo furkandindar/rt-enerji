@@ -32,13 +32,15 @@
 | 3 | İnsan Kaynakları | `REQUESTER` | `FILL_AND_SIGN` | `section_3` | İK İşlemleri |
 | 4 | Hukuk Müşaviri | `STATIC_POSITION` | `FILL_AND_SIGN` | `section_4` | Hukuki İşlemler |
 | 5 | Muhasebe Müdürü | `STATIC_POSITION` | `FILL_AND_SIGN` | `section_5` | Muhasebe İşlemleri |
-| 6 | İdari İşler Uzmanı | `STATIC_POSITION` | `FILL_AND_SIGN` | `section_6` | IT / İdari İşlemler (PC Kontrolü) |
-| 7 | Bilgi İşlem Personeli | `STATIC_POSITION` | `FILL_AND_SIGN` | `section_6b` | IT / İdari İşlemler (QNAP/O365/IP Telefon Kaldırma) |
+| ~~6~~ | ~~İdari İşler Uzmanı~~ | `STATIC_POSITION` | `FILL_AND_SIGN` | `section_6` | **Emekli (`is_active=false`, 2026-12-17)** — PC Kontrolü artık adım 7'de |
+| 7 | Bilgi İşlem Personeli | `STATIC_POSITION` | `FILL_AND_SIGN` | `section_6b` | IT / İdari İşlemler (PC Kontrolü + QNAP/O365/IP Telefon Kaldırma) |
 | 8 | İnsan Kaynakları Uzmanı | `STATIC_POSITION` | `FILL_AND_SIGN` | `section_7` | Belge Tarama |
 | 9 | Yönetici Asistanı Antalya | `STATIC_POSITION` | `FILL_AND_SIGN` | `section_8` | Takvim İşlemleri |
 | 10 | Genel Müdür | `STATIC_POSITION` | `FILL_AND_SIGN` | `null` | Son Onay |
 
 > **Not (2026-09-27):** Tablo prod konfigürasyonunu yansıtır. Adım 7 (`section_6b`) QNAP maddesini Saadet Nur Kanbur'a vermek için `section_6`'dan ayrıldı (2026-10-31'den beri pozisyon: Bilgi İşlem Personeli, BID500 — önceden İdari İşler Personeli, İDR500). Bu adım olmadan kurulmuş zincirlerde (değişiklikten önce gönderilmiş talepler) QNAP maddesi `section_6`'da kalır ve imzasını adım 6 onaycısı atar — kaynak: `SEPARATION_SPLIT_SECTIONS` (`lib/approvals/constants.ts`).
+
+> **REBV-44 (2026-12-17):** revize form REV9'da PC Kontrolü'nün sorumlusu Bilgi İşlem Personeli → adım 6 (İdari İşler, `section_6`) emekliye ayrıldı (`workflow_steps.is_active = false`; silinmedi). Yeni zincirde PC Kontrolü `section_6b`'ye geçer (başta) ve imzasını Bilgi İşlem atar; adım 6'yı zincirinde taşıyan talepler eski düzende kapanır. SQL: `sql/feature_workflow_steps_is_active.sql`, `sql/feature_rebv44_it_items_to_bilgi_islem.sql`.
 
 ---
 
@@ -488,7 +490,7 @@ section_2            → Genel Müdür
 section_4            → Hukuk Müşaviri
 section_5            → Muhasebe Müdürü
 section_6            → İdari İşler Uzmanı
-section_6b           → Bilgi İşlem Personeli (zincirde yoksa section_6 imzalar)
+section_6b           → Bilgi İşlem Personeli (zincirde yoksa section_6 imzalar; section_6 adımı zincirde yoksa — emekli — PC Kontrolü'nü de 6b imzalar)
 section_7            → İnsan Kaynakları Uzmanı
 section_8            → Yönetici Asistanı
 ```

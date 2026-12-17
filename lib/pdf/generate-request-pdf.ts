@@ -187,7 +187,8 @@ export async function generateRequestPDF(
       .select('step_order, name, form_section_key')
       .eq('workflow_definition_id', workflowDefinitionId)
       .eq('approver_type', 'UNIT_HEAD')
-      .eq('phase', 'APPROVAL');
+      .eq('phase', 'APPROVAL')
+      .eq('is_active', true);
     if (stepError) console.error('Unit head steps could not be loaded for PDF:', stepError);
     else unitHeadSteps = (stepRows ?? []) as UnitHeadStepDef[];
   }

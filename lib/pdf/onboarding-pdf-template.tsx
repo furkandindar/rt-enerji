@@ -139,8 +139,9 @@ interface PdfChecklistRow {
 // Kâğıt formdaki sıra (İşe Giriş İşlemleri Takip Formu REV7). Madde adı ve
 // "Açıklama" kuralı onay ekranıyla aynı kaynaktan (onboardingSectionConfig) gelir.
 // section_1/3: İK (talep eden), section_2: Genel Müdür, section_4: Hukuk,
-// section_5: İdari İşler, section_5b: Bilgi İşlem (QNAP; adımı zincirde yoksa section_5 imzalar),
-// section_6: Asistan.
+// section_5: Bilgisayar Temini — eski zincirde İdari İşler; adım 2026-12-17'de emekli
+// (REBV-44), yeni zincirde Bilgi İşlem (section_5b) imzalar; section_5b: QNAP (adımı
+// zincirde yoksa section_5 imzalar); section_6: Asistan. Kural: resolveSignerSectionKey.
 const checklistRows: PdfChecklistRow[] = [
   { key: 'smoking_info', sectionKey: 'section_6' },
   { key: 'exit_reason_check', sectionKey: 'section_3' },

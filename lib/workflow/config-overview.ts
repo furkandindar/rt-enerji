@@ -295,6 +295,8 @@ export async function loadWorkflowConfigOverview(
         .select(
           'id, workflow_definition_id, step_order, name, approver_type, action_type, phase, form_section_key, is_required, condition, static_position_id, can_add_extra_approvers'
         )
+        // Emekli adımlar (is_active=false) yeni zincire girmez; ekranda gösterilmez.
+        .eq('is_active', true)
         .order('step_order'),
       supabase
         .from('workflow_step_attachments')

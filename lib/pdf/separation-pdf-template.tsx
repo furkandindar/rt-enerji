@@ -146,7 +146,8 @@ const checklistRows: PdfChecklistRow[] = [
   { key: 'payroll_processing', sectionKey: 'section_3' },
   { key: 'email_closure', sectionKey: 'section_2' },
   { key: 'it_access_revocation', sectionKey: 'section_2' },
-  // section_6b: section_6'dan ayrıldı; adımı zincirde yoksa section_6 imzalar
+  // section_6b: section_6'dan ayrıldı; adımı zincirde yoksa section_6 imzalar. section_6 (PC Kontrolü,
+  // İdari İşler) 2026-12-17'de emekli (REBV-44): adımı olmayan zincirde section_6b imzalar.
   { key: 'qnap_o365_ip_removal', sectionKey: 'section_6b' },
   { key: 'pc_check', sectionKey: 'section_6' },
   { key: 'expense_form_submission', sectionKey: 'section_5' },

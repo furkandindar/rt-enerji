@@ -189,6 +189,8 @@ END $$;
 
 > **Birim Amiri adımı atlanabilir (2026-07-23):** `UNIT_HEAD` adımının çözülen onaycısı zincirin ileriki bir APPROVAL adımında zaten onaycıysa (çoğunlukla Genel Müdür) adım talep oluşturulurken **hiç oluşmaz** (satır yok, sequence 1..N yeniden numaralanır; `createApprovalChain`). PDF'te bu adımın kolonu yine çizilir ama **boş** kalır — ad, imza ve "İmza" yer tutucusu basılmaz (REBV-49, 2026-12-17): `generateRequestPDF` aktif turda satırı olmayan `UNIT_HEAD` adımı için `status: 'SKIPPED'` yer tutucu satır ekler (`lib/pdf/skipped-steps.ts`); şablonlar bu durumda boş kutu çizer. Yer tutucu yalnız şablonlara gider; imza, ilerleme ve yetki hesaplarına girmez.
 
+**Adımı süreçten çıkarma — `is_active` (2026-12-17):** Adım SİLİNMEZ (`request_approvals.workflow_step_id` FK; eski taleplerin onay geçmişi adıma bağlı). `workflow_steps.is_active = false` yapılır: adım yeni zincirlere girmez (`resolveApprovalChain`), Süreç Tanımları ekranında görünmez; zincirinde bu adımı taşıyan devam eden talepler eski düzende kapanır. Adımın doldurduğu bölüm başka bir adıma geçecekse kod tarafında bölüm eşlemesi gerekir (ör. `ONBOARDING_SPLIT_SECTIONS`, iki yönlü kural `resolveChecklistSections`). Uygulama: `sql/feature_rebv44_it_items_to_bilgi_islem.sql`. Koşulu hep tutmayan `condition` yazmak hile sayılır — kullanma.
+
 **Action Types:**
 - `FILL_AND_SIGN`: Form doldurur ve imzalar
 - `SIGN_ONLY`: Sadece imzalar (mevcut veriyi inceler)

@@ -31,12 +31,14 @@
 | 2 | Genel Müdür | `STATIC_POSITION` | `FILL_AND_SIGN` | `section_2` | Mail İşlemleri |
 | 3 | İnsan Kaynakları | `REQUESTER` | `FILL_AND_SIGN` | `section_3` | İK İşlemleri |
 | 4 | Hukuk Müşaviri | `STATIC_POSITION` | `FILL_AND_SIGN` | `section_4` | Sözleşme İşlemleri |
-| 5 | İdari İşler Uzmanı | `STATIC_POSITION` | `FILL_AND_SIGN` | `section_5` | IT İşlemleri (Bilgisayar Temini) |
-| 6 | Bilgi İşlem Personeli | `STATIC_POSITION` | `FILL_AND_SIGN` | `section_5b` | IT İşlemleri (QNAP/O365/IP Telefon Kaydı) |
+| ~~5~~ | ~~İdari İşler Uzmanı~~ | `STATIC_POSITION` | `FILL_AND_SIGN` | `section_5` | **Emekli (`is_active=false`, 2026-12-17)** — Bilgisayar Temini artık adım 6'da |
+| 6 | Bilgi İşlem Personeli | `STATIC_POSITION` | `FILL_AND_SIGN` | `section_5b` | IT İşlemleri (Bilgisayar Temini + QNAP/O365/IP Telefon Kaydı) |
 | 7 | Yönetici Asistanı Antalya | `STATIC_POSITION` | `FILL_AND_SIGN` | `section_6` | Diğer |
 | 8 | Genel Müdür | `STATIC_POSITION` | `FILL_AND_SIGN` | `null` | Son Onay |
 
 > **Not (2026-09-27):** Tablo prod konfigürasyonunu yansıtır. Adım 6 (`section_5b`) QNAP maddesini Saadet Nur Kanbur'a vermek için `section_5`'ten ayrıldı (2026-10-31'den beri pozisyon: Bilgi İşlem Personeli, BID500 — önceden İdari İşler Personeli, İDR500). Bu adım olmadan kurulmuş zincirlerde (değişiklikten önce gönderilmiş talepler) QNAP maddesi `section_5`'te kalır ve imzasını adım 5 onaycısı atar — kaynak: `ONBOARDING_SPLIT_SECTIONS` (`lib/approvals/constants.ts`). Adım 6, PDF'teki "FORM İÇERİĞİ KONTROLÜ" kutusu (sondan bir önceki onaycı) değişmesin diye Asistan'dan önce konumlandı.
+
+> **REBV-44 (2026-12-17):** revize form REV7'de Bilgisayar Temini'nin sorumlusu Bilgi İşlem Personeli → adım 5 (İdari İşler, `section_5`) emekliye ayrıldı (`workflow_steps.is_active = false`; silinmedi — eski taleplerin onay satırları ona bağlı). Yeni zincirde `section_5` adımı olmadığı için maddesi `section_5b`'ye geçer (başta, kâğıt formdaki sıra) ve imzasını Bilgi İşlem atar; adım 5'i zincirinde taşıyan devam eden talepler eski düzende kapanır. Kural iki yönlüdür: `resolveChecklistSections` / `resolveSignerSectionKey` (`lib/approvals/constants.ts`). SQL: `sql/feature_workflow_steps_is_active.sql`, `sql/feature_rebv44_it_items_to_bilgi_islem.sql`.
 
 ---
 
@@ -89,13 +91,15 @@
 | 9 | İş Sözleşmesi, Ekleri ve Zimmet Tutanağının (Ekte Olmalı) İmzalatılması | `contract_signature_status` | `contract_signature_notes` |
 | 10 | Yönergelerin Basılı ve Elektronik Olarak Teslimi | `s4_guidelines_delivery_status` | `s4_guidelines_delivery_notes` |
 
-### 3.5 Section 5: IT İşlemleri (İdari İşler Uzmanı)
+### 3.5 Section 5: IT İşlemleri (eski zincirde İdari İşler Uzmanı; yeni zincirde maddesi 5b'de)
 
 | No | Madde | Status Key | Notes Key |
 |----|-------|------------|-----------|
 | 7 | Bilgisayar Temini | `computer_setup_status` | `computer_setup_notes` |
 
 ### 3.5b Section 5b: IT İşlemleri (Bilgi İşlem Personeli)
+
+Yeni zincirde Bilgisayar Temini (7) de bu bölümde, QNAP'tan önce gösterilir.
 
 | No | Madde | Status Key | Notes Key |
 |----|-------|------------|-----------|

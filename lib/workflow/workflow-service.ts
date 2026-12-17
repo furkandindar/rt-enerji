@@ -429,11 +429,13 @@ export async function resolveApprovalChain(
   dynamicApprovers?: CreateRequestDynamicApprovers
 ): Promise<ResolvedApprovalChain> {
 
-  // 1. Workflow adımlarını al
+  // 1. Workflow adımlarını al — yalnız aktif adımlar. Emekli adım (is_active=false)
+  // yeni zincire girmez; eski taleplerin onay satırları ona bağlı kalır (silinemez, FK).
   const { data: steps, error: stepsError } = await supabase
     .from('workflow_steps')
     .select('*')
     .eq('workflow_definition_id', workflowDefinitionId)
+    .eq('is_active', true)
     .order('step_order', { ascending: true });
 
   if (stepsError || !steps || steps.length === 0) {

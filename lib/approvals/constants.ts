@@ -241,10 +241,18 @@ export const requestStatusColors: Record<string, string> = {
 
 export const ONBOARDING_SECTION_KEYS = ['section_2', 'section_3', 'section_4', 'section_5', 'section_5b', 'section_6'] as const;
 
-// Ayrılmış bölüm → ayrıldığı bölüm. Ayrılmış bölümün adımı talebin onay zincirinde
-// yoksa (adım eklenmeden önce oluşmuş/devam eden talep) maddeleri ayrıldığı bölümde
-// kalır: eski onaycı doldurur, PDF'te onun imzası basılır.
+// Ayrılmış (alt) bölüm → ayrıldığı (üst) bölüm. Maddeler talebin onay zincirine göre
+// iki yönde yer değiştirir (resolveChecklistSections / resolveSignerSectionKey):
+//  - Alt bölümün adımı zincirde yoksa (adım eklenmeden önce açılmış talep) alt bölümün
+//    maddeleri üst bölümde kalır: eski onaycı doldurur, PDF'te onun imzası basılır.
+//  - Üst bölümün adımı zincirde yoksa (adım emekliye ayrıldı, workflow_steps.is_active
+//    = false) üst bölümün maddeleri alt bölüme geçer.
+// İşe Giriş: section_5 = Bilgisayar Temini (İdari İşler, 2026-12-17'de emekli — REBV-44),
+// section_5b = QNAP (Bilgi İşlem). Yeni zincirde ikisini de Bilgi İşlem doldurur;
+// İdari İşler adımı olan eski talepler eski düzende kapanır.
 export const ONBOARDING_SPLIT_SECTIONS: Record<string, string> = { section_5b: 'section_5' };
+// İşten Çıkış: section_6 = PC Kontrolü (İdari İşler, 2026-12-17'de emekli — REBV-44),
+// section_6b = QNAP/O365/IP kaldırma (Bilgi İşlem). Kural yukarıdakiyle aynı.
 export const SEPARATION_SPLIT_SECTIONS: Record<string, string> = { section_6b: 'section_6' };
 
 type SectionConfig = Record<string, { title: string; items: ChecklistItem[] }>;
@@ -263,18 +271,40 @@ export function getChainSectionKeys(
 /**
  * Bölüm config'ini bir talebin onay zincirine göre çözer (sıra korunur).
  * `chainSectionKeys`: talebin aktif cycle'ındaki adımların form_section_key'leri.
+ *
+ * Ayrılmış bölüm çiftlerinde (`splitSections`: alt → üst) maddeler zincirde adımı
+ * olan bölüme toplanır: alt bölümün adımı yoksa alt bölümün maddeleri üst bölümün
+ * sonuna eklenir; üst bölümün adımı yoksa ama alt bölümünki varsa üst bölümün
+ * maddeleri alt bölümün başına eklenir (kâğıt formdaki sıra) ve üst bölüm düşer.
  */
 export function resolveChecklistSections(
   config: SectionConfig,
   splitSections: Record<string, string>,
   chainSectionKeys: ReadonlySet<string>
 ): SectionConfig {
+  const childrenOf = (key: string) =>
+    Object.entries(splitSections).filter(([, parent]) => parent === key).map(([child]) => child);
+
   const resolved: SectionConfig = {};
   for (const [key, section] of Object.entries(config)) {
-    if (splitSections[key] && !chainSectionKeys.has(key)) continue;
-    const mergedItems = Object.entries(splitSections)
-      .filter(([child, parent]) => parent === key && !chainSectionKeys.has(child))
-      .flatMap(([child]) => config[child]?.items ?? []);
+    const parent = splitSections[key];
+    if (parent) {
+      // Alt bölüm: adımı zincirde yoksa maddeleri üst bölümde kalır.
+      if (!chainSectionKeys.has(key)) continue;
+      // Üst bölümün adımı emekliyse (zincirde yok) onun maddeleri buraya geçer.
+      const inherited = chainSectionKeys.has(parent) ? [] : config[parent]?.items ?? [];
+      resolved[key] = inherited.length > 0 ? { ...section, items: [...inherited, ...section.items] } : section;
+      continue;
+    }
+
+    const children = childrenOf(key);
+    // Üst bölüm: kendi adımı yok ama alt bölümünki var → maddeleri alt bölüme geçti.
+    if (children.length > 0 && !chainSectionKeys.has(key) && children.some((c) => chainSectionKeys.has(c))) {
+      continue;
+    }
+    const mergedItems = children
+      .filter((child) => !chainSectionKeys.has(child))
+      .flatMap((child) => config[child]?.items ?? []);
     resolved[key] = mergedItems.length > 0
       ? { ...section, items: [...section.items, ...mergedItems] }
       : section;
@@ -282,14 +312,25 @@ export function resolveChecklistSections(
   return resolved;
 }
 
-/** PDF satırının imzasını basacak bölüm: ayrılmış bölümün adımı zincirde yoksa ayrıldığı bölüm. */
+/**
+ * PDF satırının imzasını basacak bölüm (resolveChecklistSections ile aynı kural):
+ * alt bölümün adımı zincirde yoksa üst bölüm; üst bölümün adımı zincirde yok ama
+ * alt bölümünki varsa alt bölüm imzalar.
+ */
 export function resolveSignerSectionKey(
   sectionKey: string,
   splitSections: Record<string, string>,
   chainSectionKeys: ReadonlySet<string>
 ): string {
   const parent = splitSections[sectionKey];
-  return parent && !chainSectionKeys.has(sectionKey) ? parent : sectionKey;
+  if (parent) return chainSectionKeys.has(sectionKey) ? sectionKey : parent;
+  if (!chainSectionKeys.has(sectionKey)) {
+    const presentChild = Object.entries(splitSections).find(
+      ([child, p]) => p === sectionKey && chainSectionKeys.has(child)
+    )?.[0];
+    if (presentChild) return presentChild;
+  }
+  return sectionKey;
 }
 
 // Separation checklist section tanımları.

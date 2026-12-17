@@ -3270,6 +3270,7 @@ export type Database = {
           created_at: string
           form_section_key: string | null
           id: string
+          is_active: boolean
           is_required: boolean
           name: string
           phase: string
@@ -3285,6 +3286,7 @@ export type Database = {
           created_at?: string
           form_section_key?: string | null
           id?: string
+          is_active?: boolean
           is_required?: boolean
           name: string
           phase?: string
@@ -3300,6 +3302,7 @@ export type Database = {
           created_at?: string
           form_section_key?: string | null
           id?: string
+          is_active?: boolean
           is_required?: boolean
           name?: string
           phase?: string
