@@ -21,7 +21,10 @@
 -- olan dosyanın üzerine yazar, aynı yol = aynı item id, eski kopya silinmez) ve
 -- requests'e success + item_id + web_url yazar. Talep içeriği değişmez.
 --
--- PROD: 2026-12-17 uygulandı (doğrulama sonucu aşağıda).
+-- PROD: 2026-12-17 18:28 UTC uygulandı (cd38542 deploy'undan sonra), 4 satır.
+-- Doğrulama 18:33 UTC: 18:30 cron'u dördünü de tek denemede (attempt_count=1) yükledi;
+-- requests.sharepoint_sync_status='success', item_id + web_url dolu (2026-001867 dahil);
+-- prod'da sharepoint_sync_status='failed' talep: 0, 'processing' kuyruk kaydı: 0.
 -- ============================================================================
 
 UPDATE public.sharepoint_sync_queue q
